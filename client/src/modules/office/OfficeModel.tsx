@@ -7,13 +7,8 @@
 import { RoundedBox, useGLTF } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  type Group,
-  type Mesh,
-  MeshBasicMaterial,
-  type MeshStandardMaterial,
-  type Object3D,
-} from "three";
+import type { Group, MeshBasicMaterial } from "three";
+import { useBakedMeshes, useCutaway } from "./baked";
 import { Label } from "./Label";
 import {
   canvasTexture,
@@ -25,6 +20,8 @@ import {
 } from "./textures";
 
 const URL = "/models/office.glb";
+const LEFT_ONLY = ["wall_left"];
+const RIGHT_ONLY = ["wall_right", "wall_mgr"];
 
 // layout constants (must match build_office.py / Room.tsx)
 const FLOOR = 10.4;
@@ -68,40 +65,16 @@ const OBJECTS: Record<
   },
 };
 
-export function OfficeModel({
-  side,
-  onSelect,
-}: {
-  side: "left" | "right";
-  onSelect: (id: string) => void;
-}) {
+export function OfficeModel({ onSelect }: { onSelect: (id: string) => void }) {
   const { scene } = useGLTF(URL);
-  const gl = useThree((s) => s.gl);
   const [hot, setHot] = useState<string | null>(null);
   const lockWiggle = useRef<() => void>(() => {});
 
-  // swap the exported PBR materials for unlit ones that just show the baked texture
-  const meshes = useMemo(() => {
-    const byName: Record<string, Mesh> = {};
-    const maxAniso = gl.capabilities.getMaxAnisotropy();
-    scene.traverse((o: Object3D) => {
-      const m = o as Mesh;
-      if (!m.isMesh) return;
-      const src = m.material as MeshStandardMaterial;
-      if (src.map) src.map.anisotropy = Math.min(8, maxAniso);
-      // each clickable object gets its own material so hover can brighten only that one
-      m.material = new MeshBasicMaterial({ map: src.map, toneMapped: false });
-      byName[m.name] = m;
-    });
-    return byName;
-  }, [scene, gl]);
-
-  // dollhouse cut-away: hide the side walls that would stand between camera and room
-  useEffect(() => {
-    if (meshes.wall_left) meshes.wall_left.visible = side === "left";
-    if (meshes.wall_right) meshes.wall_right.visible = side === "right";
-    if (meshes.wall_mgr) meshes.wall_mgr.visible = side === "right";
-  }, [side, meshes]);
+  const meshes = useBakedMeshes(scene);
+  const winLeft = useRef<Group>(null);
+  const winRight = useRef<Group>(null);
+  // window panes follow their walls; x = 1.8 is the centre of square + manager box
+  useCutaway(meshes, 1.8, LEFT_ONLY, RIGHT_ONLY, [winLeft], [winRight]);
 
   useEffect(() => {
     for (const [name, m] of Object.entries(meshes)) {
@@ -155,7 +128,7 @@ export function OfficeModel({
       <Boards />
       <DoorExtras wiggle={lockWiggle} />
       <Screens />
-      <Windows side={side} />
+      <Windows left={winLeft} right={winRight} />
       <GlassPanes />
     </group>
   );
@@ -260,19 +233,34 @@ function Screens() {
   );
 }
 
-function Windows({ side }: { side: "left" | "right" }) {
+function Windows({
+  left,
+  right,
+}: {
+  left: React.RefObject<Group | null>;
+  right: React.RefObject<Group | null>;
+}) {
   const sky = useMemo(() => canvasTexture(256, 160, drawWindow), []);
-  const w =
-    side === "left"
-      ? { x: -H + T + 0.02, z: 1.2, r: Math.PI / 2 }
-      : { x: H - T - 0.02, z: 2.2, r: -Math.PI / 2 };
+  const wins = [
+    { ref: left, x: -H + T + 0.02, z: 1.2, r: Math.PI / 2 },
+    { ref: right, x: H - T - 0.02, z: 2.2, r: -Math.PI / 2 },
+  ];
   return (
-    <group position={[w.x, 1.85, w.z]} rotation={[0, w.r, 0]}>
-      <mesh position={[0, 0, 0.042]}>
-        <planeGeometry args={[2.1, 1.25]} />
-        <meshBasicMaterial map={sky} toneMapped={false} />
-      </mesh>
-    </group>
+    <>
+      {wins.map((w) => (
+        <group
+          key={w.x}
+          ref={w.ref}
+          position={[w.x, 1.85, w.z]}
+          rotation={[0, w.r, 0]}
+        >
+          <mesh position={[0, 0, 0.042]}>
+            <planeGeometry args={[2.1, 1.25]} />
+            <meshBasicMaterial map={sky} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+    </>
   );
 }
 

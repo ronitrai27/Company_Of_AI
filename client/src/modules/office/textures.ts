@@ -243,3 +243,48 @@ export const drawWindow: Draw = (ctx, w, h) => {
     ctx.fill();
   }
 };
+
+/** Meeting room: the slide on the projector screen. */
+export const drawSlide: Draw = (ctx, w, h) => {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  // soft lavender shape on the right
+  const g = ctx.createLinearGradient(w * 0.55, 0, w, h);
+  g.addColorStop(0, "rgba(196,181,253,0.35)");
+  g.addColorStop(1, "rgba(167,139,250,0.75)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.78, h * 0.1);
+  ctx.bezierCurveTo(w * 1.02, h * 0.05, w * 1.0, h * 0.6, w * 0.95, h * 0.95);
+  ctx.bezierCurveTo(w * 0.8, h * 1.05, w * 0.58, h * 0.95, w * 0.62, h * 0.7);
+  ctx.bezierCurveTo(w * 0.66, h * 0.45, w * 0.6, h * 0.2, w * 0.78, h * 0.1);
+  ctx.fill();
+  ctx.fillStyle = "#18181b";
+  ctx.font = `700 ${Math.round(h * 0.13)}px ${SANS}`;
+  ctx.fillText("Team Sync", w * 0.08, h * 0.5);
+  ctx.fillStyle = "#52525b";
+  ctx.font = `500 ${Math.round(h * 0.055)}px ${SANS}`;
+  ctx.fillText("Build. Ship. Grow.", w * 0.08, h * 0.62);
+};
+
+/** Meeting room: handwritten agenda on the frosted glass board (transparent background). */
+export const drawAgenda: Draw = (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#26303d";
+  ctx.font = `600 ${Math.round(h * 0.11)}px ${HAND}`;
+  ctx.fillText("Agenda:", w * 0.08, h * 0.2);
+  ctx.strokeStyle = "#26303d";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.08, h * 0.24);
+  ctx.lineTo(w * 0.36, h * 0.24);
+  ctx.stroke();
+  ctx.font = `500 ${Math.round(h * 0.09)}px ${HAND}`;
+  ["Product update", "Q4 goals", "Next steps"].forEach((t, i) => {
+    ctx.fillText(`•  ${t}`, w * 0.12, h * (0.42 + i * 0.17));
+  });
+  ctx.beginPath();
+  ctx.moveTo(w * 0.12, h * 0.86);
+  ctx.lineTo(w * 0.5, h * 0.88);
+  ctx.stroke();
+};

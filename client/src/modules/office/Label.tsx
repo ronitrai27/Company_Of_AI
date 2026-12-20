@@ -3,19 +3,22 @@
 // A tiny HTML label pinned to a 3D point. One plain <div>, positioned in the render loop.
 // Replaces drei <Html>, which creates a React root per label and logs unmount warnings under React 19 dev.
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
-import { type Group, Vector3 } from "three";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { type Group, type Object3D, Vector3 } from "three";
 
 export function Label({
   at,
   text,
   dot,
   hot,
+  follow,
 }: {
   at: [number, number, number];
   text: string;
   dot: string;
   hot: boolean;
+  /** hide the label whenever this object is hidden (e.g. a board on a cut-away wall) */
+  follow?: RefObject<Object3D | null>;
 }) {
   const anchor = useRef<Group>(null);
   const { gl, camera, size } = useThree();
@@ -45,6 +48,7 @@ export function Label({
   // runs only when a frame is drawn (demand mode), so labels cost nothing while still
   useFrame(() => {
     if (!anchor.current) return;
+    el.style.display = follow?.current && !follow.current.visible ? "none" : "";
     anchor.current.getWorldPosition(v).project(camera);
     const x = (v.x * 0.5 + 0.5) * size.width;
     const y = (-v.y * 0.5 + 0.5) * size.height;
