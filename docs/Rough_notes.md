@@ -8,3 +8,7 @@ Labels are plain HTML, not 3D text: "Plan", "Build", "Vault", and status chips.
 Pixel ratio capped at 1.5, and rendering pauses when the tab is hidden.
 If the frame rate drops below 30, quality drops; if it's still slow, the app switches to a 2D team view.
 Only the current room is 3D. Locked rooms are just doors with a lock.
+
+3.Agents sit at their spots, and the board shows the real plan.
+Hovering an object lights it up.
+Clicking the whiteboard opens the plan; clicking the Vault opens files.

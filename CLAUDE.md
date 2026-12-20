@@ -14,7 +14,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
-| `infra/` | Terraform, Docker | Local compose, AWS, k6 load tests |
+| `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
 | `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup, usage |
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |

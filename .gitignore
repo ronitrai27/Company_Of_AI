@@ -35,3 +35,9 @@ Thumbs.db
 # test outputs (audio)
 agent/voice/tests/out/
 agent/voice/tests/models/
+
+# Blender source textures (downloaded by infra/blender/fetch_textures.py)
+infra/blender/textures/
+infra/blender/*.blend
+infra/blender/*.blend1
+infra/blender/last_bake.log
