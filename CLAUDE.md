@@ -11,7 +11,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, later `sandbox` |
 | `agent/agents/` | Python | Agent brains as Temporal workflows (one long-lived workflow per agent), Pydantic AI |
-| `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam, Kokoro) |
+| `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker | Local compose, AWS, k6 load tests |

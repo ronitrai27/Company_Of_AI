@@ -14,6 +14,11 @@ A web app where a founder runs a **company of AI agents** inside a live 3D offic
 
 What makes it different from single-agent products (Dots, Grok Bot, Muse): an organization — roles, deadlines, hand-offs, shared memory, one place to see who is stuck.
 
+## WHAT MUST 
+1. Hours saved of user every week.
+2. things automated and saves user time to ask for
+3. users feels more productive, fast and in control always
+
 ## 2. MVP scope (solo, ~12 weeks)
 
 In:
@@ -87,7 +92,7 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | Models | Claude Sonnet 5.5 (planning, hard steps), Claude Haiku 5.5 (routine, summaries, memory, spoken replies) | LLM gateway with fallbacks; Amazon Bedrock as second route |
 | VAD | Silero VAD in the browser (ONNX) | Same |
 | Speech-to-text | Sarvam (Saarika/streaming) vs faster-whisper, decided by the Phase 1 voice spike | Winner of the spike; browser Web Speech API only as a no-cost fallback |
-| Text-to-speech | Sarvam Bulbul (Indian English/Hindi/Hinglish, many speakers) and Kokoro-82M self-hosted (free) — compared in the Phase 1 spike | Cartesia/ElevenLabs for premium/custom voices |
+| Text-to-speech | **Sarvam `bulbul:v4-flash`, streamed** (₹2 / 1k chars, ~0.4 s first audio); `bulbul:v3` only for Malayalam/Odia. Kokoro tested and dropped for now (too slow on CPU) | Cartesia/ElevenLabs for non-Indian languages or premium voices |
 | Auth | Clerk (Rust verifies JWT) | Amazon Cognito or WorkOS if SSO for teams |
 | Connectors | Composio (managed OAuth + MCP) for Gmail, GitHub, Calendar, Slack | Own MCP gateway |
 | Secrets | AWS KMS envelope encryption, per-tenant data key; Secrets Manager for service secrets | Same |
@@ -198,26 +203,29 @@ Real limits are LLM tokens and sandbox hours (~$2–5 per heavy user per day, es
 
 ## 9. Build order
 
-### Phase 1 — Voice spike (week 1, ~5 days). Prove the riskiest, most demo-able part first.
-Small, throwaway-friendly code in `agent/voice/` + one page in `client/`. No auth, no DB, no Temporal yet.
-1. **Voice bake-off (TTS):** same 5 test lines (English, Hinglish, a name-heavy line) rendered with Sarvam Bulbul speakers and Kokoro voices. Measure time-to-first-audio, total time, cost per 1k characters; blind-rate naturalness 1–5. Pick 5 distinct voices (male/female) for 5 starter agents.
-2. **Voice catalogue:** `voices.json` = provider, voice id, gender, accent, language, sample URL. This is what the agent creator's voice picker will read later.
-3. **STT + VAD:** browser mic → Silero VAD → send utterance → Sarvam STT vs faster-whisper. Measure end-of-speech detect time and transcript time; test Indian-English names.
-4. **Name invocation:** "Mira, what are you doing?" → fuzzy/phonetic match against agent names → route → reply in that agent's voice (Haiku for the reply, streamed sentence by sentence to TTS).
-5. **Latency report:** per-stage timings (p50/p95 over 20+ tries) written to `LEARNING.md` and `docs/`.
-- **Gate:** say an agent's name, hear the right voice reply in < 1.5 s p50 (stretch < 1.2 s), name routing ≥ 90% correct on a 30-line test set. Record a 20-second clip.
+### Phase 1 — TTS bake-off ✅ done (2026-12-19)
+Sarvam REST vs HTTP stream vs WebSocket, `v3` vs `v4-flash`, Kokoro. Result: Sarvam `v4-flash`, streamed, one warm WebSocket per session. Details in `agent/voice/tests/*_bench.py` and `docs/LEARNING.md`.
 
-### Phase 2 — The spine (weeks 2–3). Make one agent real and durable.
+### Phase 2 — Real-time voice loop (≈1 week). Tests in `agent/voice/tests/`, one test page in `client/`.
+Goal: talk to an agent and hear it reply, with every stage measured.
+1. **LLM time-to-first-token bench:** Haiku 5.5 vs Sonnet 5.5, with and without prompt caching, short voice system prompt. Measure TTFT and time to first full sentence.
+2. **STT bench:** Sarvam streaming STT. Measure time from end of speech to final transcript; accuracy on Indian-English names and Hinglish (30-line test set).
+3. **VAD in the browser:** Silero VAD (ONNX). Tune the end-of-turn silence (300 / 500 / 800 ms); echo cancellation on; barge-in (user speaks → stop playback, cancel LLM + TTS).
+4. **Full loop:** mic → VAD → streaming STT → name detection → LLM stream → sentence chunker → TTS stream → playback, sentence N+1 synthesised while N plays. Prefetch the agent's context as soon as its name is heard. Pre-rendered per-agent filler ("Hmm, let me check") if TTFT is slow.
+5. **Voice catalogue:** `voices.json` (provider, id, gender, language, style, sample) for the voice picker.
+- **Gate:** end of speech → first audio < 1.5 s p50 (stretch 1.2 s) over 20+ turns, per-stage table; name routing ≥ 90%; barge-in stops audio < 200 ms. Record a 20-second clip.
+
+### Phase 3 — The spine (≈2 weeks). Make one agent real and durable.
 1. `db/0001_init.sql`: tenants, users, agents (with `voice_id`, `appearance`), goals, events, usage; RLS on all.
 2. `server/gateway` (Rust): JWT check (Clerk), `/health`, one WebSocket per office streaming events; local Postgres + Valkey via `infra/docker-compose.yml`.
 3. Temporal Cloud namespace; `agent/agents`: one agent workflow per `agent_id` with a signal mailbox; a goal → plan → one LLM step → report to S3 as an activity.
 4. Events from the workflow → Valkey stream → gateway → browser (plain 2D list, no 3D yet).
-5. Hook Phase 1 voice in: speak a brief, the named agent starts a goal and answers in its voice.
-- **Gate:** kill the Python worker mid-task; the agent finishes with no duplicate side effects. Close the tab, reopen, the event list catches up. Both written to `LEARNING.md`.
+5. Connect Phase 2 voice: the voice front answers instantly; real work is handed to the agent's workflow, which reports back by voice when done.
+- **Gate:** kill the Python worker mid-task; the agent finishes with no duplicate side effects. Close the tab, reopen, the event list catches up.
 
 ### Later phases
-3. **Weeks 4–5, real work:** E2B sandbox, Composio Gmail drafts, policy proxy + approvals. Gate: 10 outreach drafts overnight, nothing sent without a tap.
-4. **Weeks 6–7, company:** agent creator (voice picker from Phase 1 catalogue), roles, hand-offs with loop guards, deadlines + early warning, budgets. Gate: a two-agent hand-off meets its deadline.
-5. **Weeks 8–10, office:** Blender → glb → R3F room within §7 budget, characters bound to agent state, inspector + noVNC, "Needs you", 2D view. Gate: 60 fps on an integrated-GPU laptop.
-6. **Weeks 11–12, standup + memory:** pre-rendered standup, nightly reflect (Temporal Schedules in `infra/workers`), web push. Gate: standup plays at 8 AM with no wait.
-7. **After launch:** AWS Terraform hardening, load tests, Stripe credits, more rooms, NATS, own sandbox fleet when numbers say so.
+4. **Real work:** E2B sandbox, Composio Gmail drafts, policy proxy + approvals. Gate: 10 outreach drafts overnight, nothing sent without a tap.
+5. **Company:** agent creator (voice picker from the Phase 2 catalogue), roles, hand-offs with loop guards, deadlines + early warning, budgets. Gate: a two-agent hand-off meets its deadline.
+6. **Office:** Blender → glb → R3F room within §7 budget, characters bound to agent state, inspector + noVNC, "Needs you", 2D view. Gate: 60 fps on an integrated-GPU laptop.
+7. **Standup + memory:** pre-rendered standup, nightly reflect (Temporal Schedules in `infra/workers`), web push. Gate: standup plays at 8 AM with no wait.
+8. **After launch:** AWS Terraform hardening, load tests, Stripe credits, more rooms, NATS, own sandbox fleet when numbers say so.

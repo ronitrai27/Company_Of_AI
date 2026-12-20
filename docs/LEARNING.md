@@ -86,3 +86,99 @@ Author: Claude (asked by ROX)
 **What we changed:** default TTS = `bulbul:v4-flash`. Fallback v3 only for Malayalam/Odia. Non-Indian languages (Spanish etc.) need another provider (to test: Kokoro, free/self-hosted). Live path needs timeouts + retry, and sentence pipelining (send sentence N+1 while N plays) to hide the ~0.5 s per-sentence wait.
 **Open questions:** quality ratings (listen to `out/samples/`, rate 1–5); re-test from an AWS region; caching repeated lines (own cache keyed by text+voice in S3) to cut cost further.
 **Interview line:** "I benchmarked two TTS models on latency, cost and 6 languages; the cheaper flash model was 33% cheaper with the same time-to-first-audio, so it became the default, with the older model only as a fallback for languages flash lacks."
+
+## 2026-12-19 — Kokoro on CPU: free and multilingual, but too slow for live voice
+Type: measurement + decision
+Author: Claude (approved by ROX)
+
+**Context:** Find a cheaper voice than Sarvam flash, and cover languages Sarvam lacks (Spanish etc.).
+**What we did:** `agent/voice/tests/kokoro_tts_bench.py`. Kokoro-82M via `kokoro-onnx` 0.6.1 on CPU, int8 (92 MB) and fp32 (326 MB) models, all 18 threads vs 2 threads, same 100-char reply (~6 s audio), 12 runs + warm-up. Laptop: Intel Core Ultra 5 125H, 16 GB, on AC power.
+**Observation (ms, p50 / p95):**
+
+| Model | Threads | First audio | Time vs audio length |
+|---|---|---|---|
+| int8 | 18 | 7620 / 8408 | 1.24x |
+| int8 | 2 | 5299 / 7322 | 0.86x |
+| fp32 | 18 | 10181 / 17255 | 1.66x |
+| fp32 | 2 | 8948 / 12307 | 1.46x |
+| Sarvam flash (streamed) | – | ~407 | – |
+
+- 18 threads was slower than 2. Thread sweep (int8): best ~0.5x real time at 6–8 threads.
+- First audio = total: kokoro-onnx processed both sentences as one batch, so streaming gave no early audio.
+- Languages: English (US/UK), Spanish, Hindi, French, Italian, Portuguese, Japanese, Chinese. No Punjabi, Gujarati, Telugu, Tamil, Bengali, Marathi, Kannada, Malayalam, Odia.
+
+**Why / root cause:** CPU inference of the whole reply before any audio is returned; the hybrid CPU (fast P-cores + slow E-cores) makes "use all cores" spread work onto slow cores and threads contend.
+**What we changed:** live replies stay on Sarvam flash. Kokoro int8 becomes the candidate for the overnight standup (speed doesn't matter there; rough estimate ~$0.002 per 2,000-char standup on 2 vCPU vs ~$0.04 on flash, ~20x cheaper — AWS price to verify) and for non-Indian languages. Always sweep thread counts instead of defaulting to all cores.
+**Open questions:** quality by ear (especially Hindi); GPU or a Linux server CPU could change the live-reply verdict; splitting sentences ourselves.
+**Interview line:** "I benchmarked a self-hosted model against an API; it was ~20x cheaper but ~10x slower to first audio.
+
+## 2026-12-20 — First real-time voice loop: you speak, agent answers in ~2.0 s
+Type: build + measurement
+Author: Claude (asked by ROX)
+
+**Context:** Phase 2 goal is talk-and-listen with under 1.5 s from "you stop talking" to "you hear the agent". The naive pipeline (record → transcribe → LLM writes whole answer → TTS makes whole clip → play) waits for every stage to finish before the next starts, which adds up to 5+ s. Budget rule: test as cheaply as possible.
+
+**What we built:** `agent/voice/tests/voice_loop.py`, one Python file.
+- **Models:**
+  - Speech-to-text: Sarvam `saaras:v4` over WebSocket
+  - LLM: OpenAI `gpt-6-luna` on the Responses API, streamed, `reasoning.effort="none"`, max 120 output tokens, `store=False`
+  - Routing check: OpenAI Decisions API with `gpt-6-luna`
+  - TTS: Sarvam `bulbul:v4-flash` over WebSocket, `linear16` at 22,050 Hz
+- **SDKs and libraries:**
+  - `sarvamai` 0.1.51 (`AsyncSarvamAI`: `speech_to_text_streaming`, `text_to_speech_streaming`)
+  - `openai` 3.74.1 (`AsyncOpenAI`: `responses.create(stream=True)`, `decisions.create`)
+  - `sounddevice` for the mic and speakers
+  - `numpy` for the volume-based VAD
+  - `asyncio` so every stage runs concurrently
+  - Run with `uv`; keys come from `.env`.
+- **Voices:** Mira uses `simran_en_conversation` (female) and Kabir uses `dev_en_conversational` (male). Saying an agent's name switches the voice on the same socket.
+
+**How we got it down to ~2.0 s.** Each trick removes one wait.
+1. **Open the STT socket when you start talking, not when you stop.** The connect costs 218–1100 ms, and it happens while you are still speaking, so you never wait for it. Audio from before the socket is ready waits in a queue; a 300 ms pre-roll keeps the first word from being cut off.
+2. **Local VAD sends only speech.** An energy gate in Python: the first 1 s calibrates background noise, 90 ms of speech starts a turn, and 500 ms of silence ends it. Silence is never sent, so it is never billed, and each utterance is capped at 15 s.
+3. **Flush at end of turn.** When VAD decides you are done, we send `flush`, and Sarvam returns the final transcript about 370 ms later.
+4. **Stream the LLM and cut sentences.** We read `response.output_text.delta` events, and as soon as there is a `. ! ? ।` followed by a space, that sentence goes to TTS while the LLM keeps writing. If the first clause runs past 60 characters, we cut at a comma.
+5. **Prompt for a short first sentence.** The persona says to keep the first sentence under 8 words, so the first sentence was done about 100 ms after the first token.
+6. **`reasoning.effort="none"`.** Warm first token was about 300–500 ms. `"minimal"` is not accepted for `gpt-6-luna`; the API returned a 400 error.
+7. **One warm TTS WebSocket for the whole session**, opened at startup and pinged every 40 s because Sarvam closes idle sockets after 60 s. The ~0.6–1.1 s connect is paid once, not per reply. First audio arrived about 150 ms after a sentence was sent.
+8. **Pipeline sentences.** A TTS worker sends sentence N+1 while the player is still playing sentence N. Generation runs faster than playback, so there are no gaps between sentences.
+9. **Warm the OpenAI connection at startup** with `models.retrieve`, so TLS setup isn't paid on the first turn. The first LLM call was still slow, at 1.4 s.
+10. **Decisions API runs in parallel, not in the path.** A free regex on the name decides which agent answers ("Mira"/"Meera", "Kabir"), and if no name is said we stay with the last agent. The Decisions API runs alongside to check "which agent?" and "is this a task?" and only logs the answer, so it adds no latency.
+
+**Observation (5-turn self-test, ms after the founder's last voiced frame, home wifi in India):**
+The self-test played TTS clips of the founder's lines in place of the mic.
+
+| Stage | Typical warm turn |
+|---|---|
+| Silence wait (VAD) | ~590 |
+| STT final transcript after VAD | ~370 |
+| LLM first token after transcript | ~620 (cold first call: 1,400) |
+| First sentence complete | +~100 |
+| TTS first audio | +~150 |
+| **Heard** | **~2.0 s** (best 1.6 s, cold first turn 2.8 s) |
+
+- Decisions API: 171–378 ms warm, 1,386 ms cold. It picked the right agent when one was named and returned "none" when none was.
+- Cost for 5 turns:
+  - TTS: 821 chars = ₹1.64
+  - STT: 16.8 s of audio
+  - LLM: 1,127 tokens in / 151 out, 0 cached, because the prompt is under the 1,024-token caching minimum
+  - Decisions: 1,584 input tokens, about $0.0002; output is free.
+- Ears first: about 1 s of the 2 s is the silence wait plus STT, which is more than the LLM's ~0.6 s.
+
+**What failed:**
+- STT wrote "Mira" as "Meera". Fixed by matching name aliases on word boundaries. The `keyterms` setting did not help.
+- A 500 ms pause after "Okay and." split one sentence into two turns. Two replies then ran at once, and the "heard" timer for one turn was wrong.
+- The laptop mic has no echo cancellation in Python, so the mic is ignored while the agent speaks. Barge-in only works with headphones.
+
+**How we plan to reach 1.5 s (each item is an estimate until measured):**
+
+| Change | Expected saving |
+|---|---|
+| Smart end of turn: Decisions API predicate "has the founder finished?" on the partial transcript. Use 300 ms of silence when the answer is yes and 800 ms when it is no. Also fixes the split turn. | ~200–300 ms |
+| Speculative LLM start: start the LLM when silence begins, and cancel it if you keep talking | ~300 ms |
+| Pre-recorded per-agent fillers ("Sure, on it"), played only if the first token is slow | first sound under 1 s |
+| Longer persona plus memory (≥1,024 tokens) so prompt caching applies | lower first token, lower cost |
+| Browser version: Silero VAD plus `echoCancellation`, which makes barge-in work on speakers | correctness |
+| Host in AWS Mumbai, near Sarvam | network time |
+
+**Interview line:** "I built a streaming voice loop where STT, LLM and TTS overlap instead of running one after another: I open the STT socket when speech starts, stream LLM tokens into a sentence chunker, and reuse one warm TTS socket. It answers in about 2 s end to end. I measured that the silence detector and STT cost more than the LLM, so the next gains come from turn detection, not a faster model."
