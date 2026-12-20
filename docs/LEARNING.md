@@ -27,7 +27,6 @@ Author: ROX | Claude
 ```
 ---
 
-
 ## 2026-12-19 — First Sarvam TTS call: works, but REST is too slow for live replies
 Type: measurement
 Author: Claude
@@ -248,3 +247,75 @@ Author: Claude (asked by ROX)
 - A higher OpenAI tier, or a fallback LLM, before any demo.
 
 **Interview line:** "I cut voice latency from about 2.0 s to a 1.6 s median by treating end-of-turn as a prediction: on a 300 ms pause I transcribe, ask a fast classifier whether the user has finished, and start the LLM speculatively at the same time, holding its audio until the turn is confirmed. The same mechanism fixed replies that cut people off mid-thought. The remaining tail came from a free-tier STT service, not the model."
+
+
+## 2026-12-20 — Daytona sandbox for a browser agent: desktop works, but low tiers block the open web
+Type: experiment
+Author: Claude
+
+**Context:** First test of an agent driving its own sandboxed computer + browser
+(`agent/agents/test/`): LangGraph `create_agent` on the laptop, tools run inside one Daytona sandbox.
+**Setup:** Windows laptop, home network (India), Python 3.13, `daytona` 2.17.0 (`v0` namespace, needs the
+`daytona[v0-sdk]` extra), default snapshot = 1 vCPU / 1 GiB RAM / 3 GiB disk. Smoke test with no LLM, n=2 runs.
+**What we did:** Created a sandbox, started the desktop (`computer_use.start()`), installed Playwright + Chromium
+inside it, ran Chromium visibly on the desktop with a CDP port, then drove the same browser two ways:
+(1) Playwright inside the sandbox, one action per `process.exec`; (2) the Computer Use API (screenshot, mouse,
+keyboard). Signed preview link on port 6080 gives a live noVNC view a human can take over. Sandbox deleted in `finally`.
+**Observation:** create 4.8 s, desktop start 5.7 s, pip + Chromium install 19.5 s, browser up 2.4 s (run 2).
+Playwright action 1.2–1.9 s each; Computer Use screenshot 0.7–0.9 s. Sandbox alive 49 s ≈ $0.0009 (estimate from
+list price, not a bill). Both control paths worked on the same browser.
+But every normal website failed with ERR_CONNECTION_RESET. Reachable: github.com, pypi.org, go.dev,
+the-internet.herokuapp.com, exa.ai. Blocked: duckduckgo.com, wikipedia.org, example.com, a hotel demo site.
+**Why / root cause:** Daytona Tier 1 and 2 organizations only reach a fixed "essential services" list (package
+registries, git hosts, model APIs, some dev platforms). It is set at organization level: `domain_allow_list` is
+rejected with 400 "cannot be overridden at the sandbox level". Tier 3+ gets open internet.
+Two smaller bugs on the way: Chrome got ERR_QUIC_PROTOCOL_ERROR (fixed with `--disable-quic`), and an unquoted
+CSS attribute selector crashed the CAPTCHA check.
+**What we changed:** Testing next on E2B (open internet by default per its docs; not yet verified by us) with the
+same agent (separate `e2b_agent.py`, Daytona code untouched). Keep Daytona as an option once the org reaches Tier 3.
+Separate known wall for every cloud sandbox: sites like LinkedIn and airlines show CAPTCHAs or block datacenter
+IPs; that needs a residential proxy or a browser service, not a different sandbox.
+**Interview line:** "My browser agent's sandbox worked on the first day, but every site reset the connection: the
+provider's free tiers only allow package registries and git hosts, and it's an org-level rule, so I verified egress
+with curl before blaming my code, then made the sandbox provider swappable."
+
+---
+
+## 2026-12-20 — Daytona vs E2B as the agent's computer, and the first real agent runs
+Type: experiment
+Author: Claude
+
+**Context:** Same LangGraph ReAct agent (`create_agent`, gpt-6-luna, effort "none", InMemorySaver), same tools
+and browser scripts; only the sandbox changed (`agent/agents/test/agent.py` vs `e2b_agent.py`).
+**Setup:** Windows laptop, home network (India), Python 3.13. Daytona 2.17.0 default snapshot (1 vCPU / 1 GiB);
+E2B e2b-desktop 2.7.3 default desktop template (8 vCPU / 8 GiB). n=1–2 runs each, too few for p50/p95.
+Costs are list-price estimates (both charge $0.0504 per vCPU-hour, $0.0162 per GiB-hour), not bills.
+**Observation:**
+
+| | Daytona (Tier 1/2) | E2B |
+|---|---|---|
+| Create sandbox | 4.8 s | 7.5–10.9 s |
+| Desktop ready | 5.7 s (`computer_use.start()`) | 2.2–3.2 s (already running; `stream.start()`) |
+| Playwright + Chromium install | 19.5 s | 9.6–13.0 s |
+| Open internet | No: only package registries, git hosts, etc. | Yes (DuckDuckGo, Wikipedia, LinkedIn jobs, demo hotel) |
+| Default size / cost per hour | 1 vCPU, 1 GiB ≈ $0.07 | 8 vCPU, 8 GiB ≈ $0.53 |
+| Live view | signed noVNC link (port 6080) | `stream.get_url()` |
+| Ran the agent tasks | No (sites blocked) | Yes |
+
+Agent on E2B: search task 3 LLM calls, 28.5 s, $0.0007 LLM + $0.007 sandbox. Hotel task 10 LLM calls, 75 s,
+$0.0008 LLM + $0.014 sandbox; interrupt() fired at "Book now" with url, screenshot and form values, resume False
+stopped it. The sandbox cost 10–18x the LLM.
+**Why / root cause:** Daytona's block is its org-level tier rule, not a technical limit. E2B's default desktop is
+large, so it costs more per second of use even at the same unit price.
+Agent bugs found: (1) `recursion_limit=40` ended the hotel task after 8 LLM calls, because it counts graph
+super-steps and the limit middlewares add nodes per turn; (2) a keyword approval gate ("book") fired on a button that
+only opens the form, so guest details were never filled; (3) the first LLM call waited ~7 s because
+`InMemoryRateLimiter` starts with an empty bucket.
+**What we changed:** Use E2B for browser-agent tests now. Cap loops with ModelCallLimit/ToolCallLimit and keep
+`recursion_limit` only as a high backstop (~10x model calls). Next: gate approvals on the real final submit (form
+submit + payload), and try a smaller E2B template to cut sandbox cost.
+**Interview line:** "I ran the same LangGraph agent on two sandbox providers: one blocked the open web on its free
+tier, the other worked but defaulted to an 8-vCPU desktop, so the sandbox, not the LLM, was 90%+ of the cost of each
+task."
+
+---

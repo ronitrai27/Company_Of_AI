@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude (and any contributor) working in this repo. Read `docs/SPECS.md` first. Write what you learn, measure or decide in `LEARNING.md`: it is the source of truth for what we build and with what.
+for making agent or using sandbox - always read docs/langgraph/*.md and docs/daytona/*.md
 
 ## Project in one line
 A web app where a founder runs a company of AI agents in a live 3D office. Each agent has a name, role, voice, look, memory and its own sandboxed computer; agents work overnight toward deadlines, hand work to each other, ask for approval before anything external, and give a spoken morning standup. Hosted on AWS, designed for 1M users.
