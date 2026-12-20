@@ -182,3 +182,69 @@ The self-test played TTS clips of the founder's lines in place of the mic.
 | Host in AWS Mumbai, near Sarvam | network time |
 
 **Interview line:** "I built a streaming voice loop where STT, LLM and TTS overlap instead of running one after another: I open the STT socket when speech starts, stream LLM tokens into a sentence chunker, and reuse one warm TTS socket. It answers in about 2 s end to end. I measured that the silence detector and STT cost more than the LLM, so the next gains come from turn detection, not a faster model."
+
+## 2026-12-20 — Voice loop v2: 2.0 s → 1.63 s median, and the split-turn bug fixed
+Type: build + measurement + decision
+Author: Claude (asked by ROX)
+
+**Context:** v1 (`voice_loop.py`, kept unchanged as the baseline) answered in ~2.0 s, and a short pause split one sentence into two turns. Measurement showed the silence wait plus STT (~1 s) cost more than the LLM (~0.6 s). So v2 attacks turn detection and STT, not the model.
+
+**What we built:** `agent/voice/tests/voice_loop_v2.py`, a new file. Run it with `--stt groq|sarvam` and `--selftest`.
+- **Models:**
+  - LLM: OpenAI `gpt-6-luna` on the Responses API, streamed, `reasoning.effort="none"`.
+  - Turn check, agent routing and task check: OpenAI Decisions API (`gpt-6-luna`).
+  - STT: Groq Whisper `whisper-large-v3-turbo` (or `whisper-large-v3`), or Sarvam `saaras:v4`.
+  - TTS: Sarvam `bulbul:v4-flash`.
+- **SDKs and libraries:**
+  - `openai` (Python): used for OpenAI and also for Groq, since Groq speaks the OpenAI API at `api.groq.com/openai/v1`. No Groq SDK needed.
+  - `sarvamai`, `sounddevice`, `numpy`, `asyncio`.
+
+**How it works (what changed from v1):**
+1. **A short pause is only a candidate end.** After 300 ms of silence (v1 waited 500 ms) we transcribe what we have. For Groq that means uploading the utterance as WAV; for Sarvam it means a flush on the open socket.
+2. **A Decisions API turn check.** One short predicate: "Has the founder finished their thought?" It takes 254–483 ms. If yes, reply now. If no, keep listening and reply anyway after 1000 ms of silence. A free check comes first: a transcript ending in "and / so / but / um" counts as not finished without any API call.
+3. **The LLM starts speculatively** at the candidate end, in parallel with the turn check. Its sentences are held back (a "gate") until the turn is committed, and are thrown away if you keep talking. The first token usually arrived at the same moment as the decision, so the check cost almost no extra time.
+4. **One turn at a time.** If you speak again before any agent audio has played, we cancel the reply and merge your new words into the same turn. This fixed v1's "Okay, and." + "which ones…" turning into two overlapping replies.
+5. **The critical path is kept small.** Only the "finished?" question blocks the reply. Agent routing and the task check run as a second Decisions call alongside it.
+6. **Warm-ups at startup:** one tiny call each to the LLM, Decisions and Whisper. The first real call had been 1.3–1.7 s cold.
+7. Everything else is kept from v1: STT starts with speech, the TTS socket stays warm, the sentence chunker, sentence pipelining, and audio is sent only while you speak.
+
+**Observation (5-turn self-test, scripted TTS clips as the founder, ms after the last voiced frame):**
+
+| | v1 (Sarvam STT, 500 ms silence) | v2 (Groq Whisper turbo, 300 ms + turn check) |
+|---|---|---|
+| Heard, median | ~2000 | **1632** |
+| Heard, best | 1616 | 1546 |
+| Turns under 1.65 s | 1 of 4 valid | 3 of 5 |
+| Split-turn sentence | 2 turns, 2 replies at once | 1 turn (merged) |
+
+- The two slow v2 turns (2263 ms and 2700 ms) were Groq STT spikes on the free tier: 1.0–1.2 s against 308–495 ms normally. The network and a shared free tier set the tail, not the model.
+- Whisper spelled "Mira" right; Sarvam wrote "Meera". A Whisper prompt of "Names: Mira, Kabir." produced "Namesh". The prompt "Mira, Kabir." works.
+- The turn check gave probabilities 1.0, 0.8, **0.53**, 0.98 and 0.99 on complete sentences. 0.53 is close to the 0.5 cutoff, so the threshold needs a small labelled set before we trust it.
+- Cost for 5 turns:
+  - TTS: 684 chars = ₹1.37
+  - Groq STT: 26 s of audio in 7 calls, free tier
+  - LLM: 1,212 tokens in / 174 out
+  - Decisions: 2,350 input tokens ≈ $0.0002
+- **Rate limit:** on this OpenAI account `gpt-6-luna` allows **50 requests/day and 10 per minute**. v2 makes about 3 requests per turn, so roughly 15 test turns a day. The planned Sarvam-STT comparison run hit that limit and produced no numbers.
+
+**What failed while building:**
+- A finished task object was never reset, so every turn after the second never ran the turn check and the loop hung.
+- No timeouts on API calls meant one stuck call could freeze the loop. The `openai` client's default timeout is 600 s, so we set 8–15 s and catch errors so a turn never hangs.
+- Sticky routing ("keep talking to the last agent") was not saved, so "Make it friendlier" went to Mira instead of Kabir. This was fixed after the measured run.
+- A pause after "Mira," triggered a check that was then cancelled. It works, but each one costs an extra STT call.
+
+**What we learned about the whole pipeline:**
+- **The metric is "heard", not "total"**: time from the user's last voiced sound to the first sample played. Measure each stage on one timeline.
+- **The answer is to overlap stages, not to speed each one up:** open sockets early, stream tokens, speak sentence by sentence, start the LLM speculatively, and hide connects behind speech.
+- **Turn detection is a real part of the design.** Silence alone either cuts people off or makes every reply slow. Silence plus a cheap semantic check ("finished?") gets both speed and correctness.
+- **Keep decisions off the critical path** unless the reply depends on them, and run them in parallel.
+- **Free tiers and rate limits are architecture inputs.** Request count per turn matters as much as tokens.
+
+**Next (estimates until measured):**
+- Sarvam STT vs Groq on the same v2 loop once the daily limit resets.
+- A labelled set of 30 "finished / not finished" lines to set the cutoff.
+- Per-agent filler audio for slow turns.
+- A browser version with Silero VAD and echo cancellation, so barge-in works on speakers.
+- A higher OpenAI tier, or a fallback LLM, before any demo.
+
+**Interview line:** "I cut voice latency from about 2.0 s to a 1.6 s median by treating end-of-turn as a prediction: on a 300 ms pause I transcribe, ask a fast classifier whether the user has finished, and start the LLM speculatively at the same time, holding its audio until the turn is confirmed. The same mechanism fixed replies that cut people off mid-thought. The remaining tail came from a free-tier STT service, not the model."
