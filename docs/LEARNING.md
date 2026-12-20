@@ -319,3 +319,48 @@ tier, the other worked but defaulted to an 8-vCPU desktop, so the sandbox, not t
 task."
 
 ---
+
+
+## 2026-12-21 — Why we wrote a Rust sandbox controller in front of E2B (and what the live test caught)
+Type: decision + experiment
+Author: Claude (asked by ROX)
+
+**Context:** E2B is now our only sandbox provider. Every agent gets its own E2B computer and works all night.
+The question was: can agents just call the E2B SDK directly? We built `server/sandbox` (Rust) instead.
+**Why we need a controller at all (E2B alone does not give us these):**
+- **Tenant isolation.** E2B knows one API key = one account. It has no idea which of *our* customers owns a
+  sandbox. The controller tags every sandbox with `tenant_id`/`agent_id` and refuses to touch another tenant's
+  sandbox (it answers 404, so it does not even reveal it exists). CLAUDE.md rule 1.
+- **Budgets before acting.** Without it, a buggy agent loop could start 50 sandboxes or keep one alive all night.
+  The controller checks max running sandboxes per tenant and a running-time budget per lease (across pause/resume)
+  *before* it calls E2B, and a reaper kills anything past its budget. Rule 6.
+- **Idempotency.** Temporal retries activities; a retried "give me a computer" must not create a second one.
+  The controller forwards our key to E2B's `Idempotency-Key` and returns the existing sandbox on retry. Rule 5.
+- **One door.** The E2B API key lives only in this service, never in agent code or a sandbox. Rules 2 and 3.
+  It is also the single place to swap or add a provider later.
+- It does **not** run VMs; it is ~400 lines over 6 E2B endpoints. Building our own sandbox fleet was rejected:
+  months of infra work that is not what makes the product different.
+**Why Rust for this piece (honest version):** Rust does not make agents faster; LLM calls take seconds either way.
+It fits here because this service is always on, security-critical and small:
+- the type system + `thiserror` make every failure path explicit (no `unwrap()`, no unhandled exception that
+  skips the tenant check); `serde(deny_unknown_fields)` rejects malformed requests at the edge;
+- low, steady memory and no GC pauses for a long-running service with a background reaper;
+- one small static binary, easy to ship to ECS; same stack (axum + tokio) as `gateway` and `policy`;
+- it is a good interview story because it is the security/cost boundary, not a "rewrite it in Rust" exercise.
+Cost of choosing Rust: slower to write than Python, and this Windows laptop has no MSVC linker, so we build and
+test inside a `rust:1-bookworm` Docker container (also the Linux target we deploy).
+**Observation:** 9 tests against a fake E2B (wiremock) + 1 live test against real E2B, all passing, clippy 0
+warnings. Live, n=1 (too few for p50/p95): lease 1.65 s, visible in list 0.53 s, pause 1.25 s, resume 1.47 s.
+The live test caught 3 bugs the mocks could not: (1) list `state` must be comma-separated, not repeated (400);
+(2) an empty POST to pause needs `Content-Length: 0` (411); (3) E2B's list is eventually consistent right after
+create, so list-based budget/idempotency checks can race. A first version of the live test also panicked before
+cleanup and leaked a sandbox: tests must clean up in all paths.
+Also built: E2B template `ai-company-agent-desktop` (2 vCPU / 2 GiB, Chromium baked in): ~4.7x cheaper per second
+than the 8 vCPU default, setup time about the same (~25 s; Chromium's first start is slower on 2 vCPU).
+**What we changed:** Mocks for logic, one live test for the provider contract, both kept. Next: a Postgres lease
+table as the source of truth (fixes the race in 3), and the controller called only through `server/policy`.
+**Interview line:** "I put a small Rust controller between my agents and E2B because the provider can't know my
+tenants or budgets. Mock tests proved the logic, but one live test against the real API found three bugs in an
+hour, including a race from its eventually consistent list."
+
+---

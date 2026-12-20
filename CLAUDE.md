@@ -1,22 +1,31 @@
 # CLAUDE.md
 
 Guidance for Claude (and any contributor) working in this repo. Read `docs/SPECS.md` first. Write what you learn, measure or decide in `LEARNING.md`: it is the source of truth for what we build and with what.
-for making agent or using sandbox - always read docs/langgraph/*.md and docs/daytona/*.md
+For making agents or using sandboxes, always read `docs/langgraph/*.md`, `docs/e2b/*.md` (live docs: https://docs.e2b.dev/llms.txt) and `docs/langcain_persistent_agent.md`.
+Sandbox provider is **E2B only** (decided 2026-12-21, see LEARNING.md). No fallback provider for now; `docs/daytona/` is kept only as history.
 
 ## Project in one line
 A web app where a founder runs a company of AI agents in a live 3D office. Each agent has a name, role, voice, look, memory and its own sandboxed computer; agents work overnight toward deadlines, hand work to each other, ask for approval before anything external, and give a spoken morning standup. Hosted on AWS, designed for 1M users.
+
+## Agent architecture (decided 2026-12-21, details in SPECS §3 and §5.0–5.0c)
+- **One agent runtime, roles are configs.** Every agent runs the same LangGraph loop; a role = persona + voice + playbook/skills + Composio toolkits + KPI + approval rules + schedule. Never write per-role agent code.
+- **MVP roles: Manager, Researcher, GTM.** Seven more later as configs. The Manager is the front door (orchestrator, always reachable); specialists work in the background. Users may also talk to a specialist directly.
+- **Whiteboard** (Postgres `goals`/`cards`) is how agents coordinate: Manager makes cards, agents claim one at a time (lock), update status, hand off through dependencies. Standup = board read aloud.
+- **Tools via Composio** (OAuth + MCP + triggers). Do not build our own MCP servers or API clients for SaaS tools. The E2B computer is the fallback for sites with no API.
+- **Persistent = Temporal + LangGraph:** one long-lived Temporal workflow per agent (durability, timers, heartbeat, mailbox via Signals/Updates); `interactive` and `background` task queues; LangGraph is the agent loop inside activities.
 
 ## Layout (keep it flat)
 | Folder | Language | What lives there |
 |---|---|---|
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
-| `server/` | Rust | One Cargo workspace: `gateway`, `policy`, later `sandbox` |
-| `agent/agents/` | Python | Agent brains as Temporal workflows (one long-lived workflow per agent), Pydantic AI |
+| `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
+| `agent/agents/` | Python | One agent runtime: LangGraph loop inside Temporal (one long-lived workflow per agent), role configs, skills; `test/` = sandbox + browser experiments |
 | `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
 | `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup, usage |
+| `infra/e2b/` | Python | E2B template for agent computers (`template.py`: desktop + Playwright + Chromium, 2 vCPU / 2 GiB) and the browser scripts baked into it |
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |
 
@@ -54,4 +63,8 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Not set up yet. Fill this in as each part is scaffolded (local stack: `docker compose -f infra/docker-compose.yml up`).
+- Sandbox controller tests (Windows has no MSVC linker here, so build in Docker):
+  `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
+  (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
+- Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

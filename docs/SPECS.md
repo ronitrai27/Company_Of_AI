@@ -1,6 +1,6 @@
 # SPECS — AI Company of Agents
 
-Last updated: 2026-12-19. This is the source of truth for what we build and with what. Change this file before changing direction in code.
+Last updated: 2026-12-21 (one runtime + role configs, whiteboard, Composio tools, LangGraph + Temporal, persistent Manager plan). This is the source of truth for what we build and with what. Change this file before changing direction in code.
 
 ## 1. What the product is
 
@@ -10,9 +10,10 @@ A web app where a founder runs a **company of AI agents** inside a live 3D offic
 - You give goals with deadlines ("Arzio, 50 qualified leads by Friday 9 AM"). The agent plans back from the deadline, works overnight, hands work to teammates, and warns you early if it will be late.
 - Anything external or irreversible (send email, submit a form, post, spend, delete) waits for your **Approve** tap.
 - In the morning, a **spoken standup** plays: each agent reports in its own voice, and drafts/PDFs are waiting.
-- You talk to the office by voice. **Saying an agent's name makes that agent answer.**
+- You talk to the office by voice. **The Manager is the front door**: give it a goal and it runs the team. **Saying another agent's name** talks to that specialist directly about its own area.
+- Goals live on a shared **whiteboard** (on the office wall). Agents pick cards from it, work, and update it; the morning standup is the board read aloud.
 
-What makes it different from single-agent products (Dots, Grok Bot, Muse): an organization — roles, deadlines, hand-offs, shared memory, one place to see who is stuck.
+What makes it different from single-agent products (Duet, Dots, Grok Bot, Muse) and from prompt-to-workflow tools (Claude/ChatGPT + Composio blueprints): **ownership over time**. Any single task can be done by those tools; here each agent owns a standing goal and a number, works on it every night without being prompted, remembers what it tried, hands off to teammates, and reports. Composio blueprints are our raw material, not our competition: the product is the management layer (goals, deadlines, hand-offs, approvals, budgets, accountability, standup).
 
 ## WHAT MUST 
 1. Hours saved of user every week.
@@ -22,10 +23,10 @@ What makes it different from single-agent products (Dots, Grok Bot, Muse): an or
 ## 2. MVP scope (solo, ~12 weeks)
 
 In:
-1. One office room, up to 5 agents.
+1. One office room with **Manager, Researcher and GTM** (the other roles show as "coming soon").
 2. Agent creator: name, role/responsibility, voice (male/female, preset voices, preview), appearance (modular parts + colours).
-3. Goals with deadlines, plan DAG, checkpoints, early-late warning, budget per agent.
-4. Each agent's computer: E2B sandbox with browser (Playwright) and terminal, live screen in the inspector.
+3. Goals with deadlines on the whiteboard (§5.0b): Manager turns them into cards with owners, dependencies, checkpoints, early-late warning, budget per agent.
+4. Tools through Composio (managed OAuth + MCP). Each agent's computer (E2B sandbox, browser + terminal, live screen in the inspector) is the fallback for sites with no API.
 5. Hand-offs between agents with loop guards.
 6. Approvals ("Needs you" bubble + web push), hash-chained audit log.
 7. Voice: VAD, push-to-talk and name invocation, per-agent TTS, pre-rendered morning standup.
@@ -54,6 +55,9 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 ```
 
 - **Brain vs hands:** the agent loop (Python) never runs inside the sandbox. The sandbox is only the computer.
+- **One agent runtime, roles are configs:** every agent runs the same LangGraph loop (tools, limits, approvals, memory). A role is a config file (§5.0); adding a role is writing a config, not code.
+- **Orchestrator + workers:** the Manager talks to the user and never waits on long work; Researcher and GTM work cards in the background. This keeps the Manager always reachable.
+- **Two Temporal task queues:** `interactive` (user chat, approvals) and `background` (heartbeats, scheduled and long jobs), each with its own workers, so a user message never waits behind background work. Steering uses Temporal Signals/Updates into the agent's mailbox (§5.4).
 - **Agent = actor:** one long-lived Temporal workflow per `agent_id` (entity workflow). Signals are its mailbox, Updates are approvals, durable timers are deadlines and check-ins, Continue-As-New keeps history small. Sleeps free between steps.
 - **Streaming is decoupled from execution:** close the tab, the agent keeps working; reconnect from the phone and replay missed events from NATS.
 
@@ -62,8 +66,8 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | Folder | Language | Job |
 |---|---|---|
 | `client/` | TypeScript | Office UI (3D + 2D), agent creator, inspector, mic + VAD |
-| `server/` | Rust | `gateway` (auth, WS, rate limits), `policy` (Cedar, approvals, secrets, egress), later `sandbox` |
-| `agent/agents/` | Python | Agent brains as Temporal workflows + activities, Pydantic AI, tools, skills |
+| `server/` | Rust | `gateway` (auth, WS, rate limits), `policy` (Cedar, approvals, secrets, egress), `sandbox` (tenant-aware controller over E2B) |
+| `agent/agents/` | Python | One agent runtime: LangGraph agent loop run by Temporal workflows + activities; role configs, skills, Composio tools |
 | `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup render, usage rollup |
 | `agent/voice/` | Python | STT, name invocation, TTS, standup audio |
 | `shared/` | JSON Schema | Contracts → generated Rust / Python / TS types |
@@ -80,21 +84,21 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | Gateway | Rust: axum, tokio, tower, tower-governor | More ECS tasks behind ALB |
 | Policy | Rust + cedar-policy | Same |
 | Rust crates | sqlx, fred, async-nats, serde, tracing + opentelemetry, jsonwebtoken, reqwest | Same |
-| Agent runtime | Python, Pydantic AI, MCP clients | More workers (autoscale on queue depth) |
+| Agent runtime | Python, **LangGraph** (`create_agent` + middleware: call limits, approvals via `interrupt()`, summarization) for the agent loop; Composio MCP tools. Pydantic models at boundaries | More workers (autoscale on queue depth) |
 | Durable execution | **Temporal Cloud** (managed); Python workers on ECS Fargate | Same, more namespaces/workers |
 | Live events | Valkey streams behind an `EventBus` trait | NATS JetStream cluster on ECS/EC2 |
 | Database | Amazon RDS Postgres 18 + pgvector, RDS Proxy | Aurora Postgres + read replicas, then shard by tenant |
 | Cache / presence / budgets | Amazon ElastiCache for Valkey | Valkey cluster mode |
 | Files | Amazon S3 (+ CloudFront for downloads) | Same |
 | Compute | ECS Fargate, one service per folder | EKS + KEDA only if > ~6 services or need queue autoscaling |
-| Agent computers | E2B sandboxes, paused when idle, behind a `SandboxProvider` trait | Own Firecracker pool on EC2 bare metal |
+| Agent computers | **E2B only** (no fallback provider for now), custom template `ai-company-agent-desktop` (2 vCPU / 2 GiB, Playwright + Chromium baked in), managed by `server/sandbox`; paused when idle | Bigger E2B plan; own fleet only if numbers say so |
 | Browser in sandbox | Playwright over CDP, noVNC stream | Browserbase for specific sites |
 | Models | Claude Sonnet 5.5 (planning, hard steps), Claude Haiku 5.5 (routine, summaries, memory, spoken replies) | LLM gateway with fallbacks; Amazon Bedrock as second route |
 | VAD | Silero VAD in the browser (ONNX) | Same |
 | Speech-to-text | Sarvam (Saarika/streaming) vs faster-whisper, decided by the Phase 1 voice spike | Winner of the spike; browser Web Speech API only as a no-cost fallback |
 | Text-to-speech | **Sarvam `bulbul:v4-flash`, streamed** (₹2 / 1k chars, ~0.4 s first audio); `bulbul:v3` only for Malayalam/Odia. Kokoro tested and dropped for now (too slow on CPU) | Cartesia/ElevenLabs for non-Indian languages or premium voices |
 | Auth | Clerk (Rust verifies JWT) | Amazon Cognito or WorkOS if SSO for teams |
-| Connectors | Composio (managed OAuth + MCP) for Gmail, GitHub, Calendar, Slack | Own MCP gateway |
+| Connectors | **Composio** (managed OAuth + MCP + triggers) for every tool: Gmail, Calendar, Slack, Notion, GitHub, CRM (HubSpot), Apollo, SEO tools; later Meta Ads, Ashby. We do not build our own MCP servers or API clients for these | Own MCP gateway |
 | Secrets | AWS KMS envelope encryption, per-tenant data key; Secrets Manager for service secrets | Same |
 | Observability | OpenTelemetry → CloudWatch / Grafana, Langfuse (LLM traces), Sentry | Self-hosted Grafana stack |
 | IaC / CI | Terraform, GitHub Actions, Docker | Same |
@@ -105,6 +109,54 @@ Why Temporal Cloud: managed, so the usual objection (running 4 services + a DB) 
 Why Rust (honest version): LLM latency is seconds, so Rust does not make agents faster. It is used where it actually wins: many long-lived sockets with small memory and no GC pauses, and the security-critical policy proxy in front of every tool call. We prove it with a measured Node vs Rust gateway benchmark (results in `docs/`).
 
 ## 5. Key features in detail
+
+### 5.0 Roles
+Ten role templates. **MVP ships the first three**; the rest show as "coming soon" and are added later as configs.
+1. **Manager** (MVP): the front door. Turns goals into whiteboard cards, assigns and sequences them, checks the board on a heartbeat, unblocks or reassigns, warns early when a goal will be late, batches approvals for the founder, runs the morning standup, suggests new roles. Tools: whiteboard, calendar, messages to teammates; rarely needs a sandbox.
+2. **Researcher** (MVP): finds and verifies information (markets, companies, people, competitors, SEO keyword gaps and content plans), writes sourced briefs. Read-only, so no approvals needed.
+3. **GTM** (MVP): lead lists, enrichment (Apollo), CRM updates, outreach drafts and follow-ups. Every send and CRM delete is an approval.
+4. RevOps (incl. finance), 5. Product manager, 6. CTO, 7. Customer success engineer, 8. Legal advocate, 9. Performance marketing manager (campaigns, ads, social funnel), 10. HR (recruiting via Ashby, job posts): later.
+
+Agents are specialists ("motions": one job done across many accounts), not separate systems. A role config holds:
+
+| Field | Example (GTM) |
+|---|---|
+| Persona + voice | "Arjun, direct, numbers-first", voice id |
+| Playbook / skills (loaded only when a task needs them) | how to qualify a lead, outreach rules, follow-up timing |
+| Composio toolkits enabled | HubSpot, Gmail, Apollo (+ browser for sites without API) |
+| Standing goal + KPI | keep 50 qualified leads in pipeline, 10 personalised drafts a night |
+| Approval rules | any send or CRM delete |
+| Schedule | heartbeat, nightly run, standup slot |
+
+Each agent has its own memory, KPI, card queue and budget, and its own long-lived workflow, so it can work all night on its own.
+
+### 5.0b Whiteboard (shared task board)
+The core of the product and of the UI (a real board on the office wall). Blackboard pattern: agents coordinate through the board instead of messaging each other constantly.
+1. The founder adds goals (voice or text), each with a measurable target and deadline.
+2. The Manager splits a goal into cards: owner, deadline, "done when", dependencies.
+3. Agents pull their next ready card, **claim it (one owner; a lock so two agents never do the same card)**, work, and set status: in progress → blocked / needs approval / done, with notes and outputs attached.
+4. A card waits until the cards it depends on are done: hand-offs happen through the board.
+5. The Manager checks the board on its heartbeat: unblocks, reassigns, warns. Hop and re-plan limits stop loops.
+6. The morning standup is the board read aloud: what moved, what is blocked, what needs approval.
+Postgres is the source of truth (`goals`, `cards`); agents and the UI read the same rows; changes stream to the office as events.
+
+### 5.0c Persistent agents: requirements → how we build them
+From `docs/langcain_persistent_agent.md` (LangChain, "Building persistent agents"):
+
+| Requirement | How |
+|---|---|
+| Goal-oriented | Goals with a target metric on the whiteboard; agents measure progress and self-correct |
+| Event-driven | Composio triggers (new email, new CRM lead) + developer schedules |
+| Highly available | Manager = orchestrator, specialists = background workers; `interactive` task queue |
+| Proactive | Heartbeat every ~30 min (read board, act or stay quiet) + a tool to schedule its own next check-in (durable Temporal timer) |
+| Improves over time | Memory from seed knowledge, feedback (founder edits), outcomes (replies, results), discovery; nightly "dreaming" reflect job |
+| Harness / context | Summarization near the context limit, large tool outputs offloaded to files, skills and tools disclosed only when needed |
+| Queues and steering | `interactive` vs `background` task queues; mid-run messages via Signals/Updates with an interrupt / queue / merge rule (never kill a half-done send) |
+| Durable execution | One Temporal workflow per agent, Continue-As-New, capped retries |
+| Streaming decoupled | Events to a stream; UI replays missed events on reconnect |
+| Sandbox | E2B via `server/sandbox` (§5.3) |
+| Governed | `server/policy` + approvals with payload hash (§5.7) |
+| Observed | Langfuse traces + a fixed scored task set (evals) |
 
 ### 5.1 Agent creator
 - Fields: `name`, `role` (template), `responsibility` (free text → persona prompt), `voice` (filter by gender/accent, preview), `appearance` (JSON of modular parts: body, hair, skin tone, outfit, colours), `model_tier`, `budget_usd`, `skills[]`.
@@ -126,7 +178,10 @@ Pipeline: mic → Silero VAD (browser) → streaming STT → name detection → 
 - Standup is pre-rendered overnight → no latency pressure → free CPU TTS works.
 
 ### 5.3 Each agent's computer
-- One E2B sandbox per agent, paused after ~2 idle min, resumed in ~1 s (estimates).
+- One E2B sandbox per agent, paused after ~2 idle min, resumed in ~1 s (estimates). Daytona was tested and dropped (its Tier 1/2 blocks the open web; LEARNING.md 2026-12-20).
+- Template `infra/e2b/template.py`: E2B `desktop` + Playwright + Chromium + our browser scripts, 2 vCPU / 2 GiB. The 8 vCPU / 8 GiB default made the sandbox 90%+ of task cost.
+- `server/sandbox` (Rust) is the only code that creates or destroys sandboxes. It is a thin wrapper over the E2B API, not a VM runner: tags each sandbox with `tenant_id`/`agent_id`, refuses another tenant's sandbox, enforces max running sandboxes per tenant and a running-time budget per lease across pause/resume (before acting), forwards idempotency keys, and reaps sandboxes past their budget. Contract: `shared/sandbox.schema.json`.
+- E2B Hobby plan limits (docs/e2b/billing.md): 1 h continuous runtime per sandbox (pause/resume resets it), 10 concurrent sandboxes, 1 create/s. All-night work = run in ≤1 h slices with pause/resume.
 - Leased only for steps that browse or run code; plain model steps run in a normal worker.
 - Can search, read, fill forms, edit files, run code. **Submitting / sending / buying is an approval.**
 - Credentials never enter the sandbox; `policy` injects them on the way out. Default-deny egress to private IPs and cloud metadata.
@@ -135,19 +190,20 @@ Pipeline: mic → Silero VAD (browser) → streaming STT → name detection → 
 ### 5.4 Goals, deadlines, scheduling
 Goal states: brief → plan (DAG with estimates, checkpoints) → work → hand off / wait → check in (confidence) → deliver → reflect.
 Scheduling: earliest-deadline-first inside a tenant, weighted fair queuing across tenants, budget gates (ask at 80%, stop at 100%), per-provider token buckets, overnight batching.
+Wake-ups: user message (interactive queue, highest priority), Composio trigger, heartbeat (~30 min), self-scheduled check-in, nightly jobs. Steering a running task: a mid-run message interrupts planning steps, queues behind an in-flight external action, or merges into the current card.
 
 ### 5.5 Hand-off protocol
 Kinds: `request`, `handoff`, `reply`, `question`, `escalate`. Each carries `goal_id`, `correlation_id`, contract (inputs, acceptance criteria, deadline, budget), `hop`, `idempotency_key`. Guards: max 8 hops, cycle detection, per-pair rate limit, receiver may reject.
 
 ### 5.6 Memory
-Layers: working (workflow state), episodic (events), semantic (facts with source + validity window, pgvector), procedural (playbooks). Scopes: **user, agent, room, company**. Retrieval: keyword + vector + recency + importance, always filtered by tenant and scope first. Nightly reflect merges, closes stale facts (`valid_to`), writes playbooks.
+Layers: working (workflow state), episodic (events), semantic (facts with source + validity window, pgvector), procedural (playbooks). Learns from four signals: seed knowledge, founder feedback (a draft edit is diffed and the style note saved), outcomes (replies, results tied back to the work), discovery. Scopes: **user, agent, room, company**. Retrieval: keyword + vector + recency + importance, always filtered by tenant and scope first. Nightly reflect merges, closes stale facts (`valid_to`), writes playbooks.
 
 ### 5.7 Permissions and audit
 Risk classes: read (run + log), reversible write (run + log + standup), external/irreversible (approval). Approval stores a payload hash; the agent cannot send something different from what was approved. Audit log is hash-chained.
 
 ## 6. Data model (summary)
 
-Every table has `tenant_id` with Postgres RLS. Tables: `tenants`, `users`, `rooms`, `agents` (+ `voice_provider`, `voice_id`, `appearance` JSONB, `skills[]`), `agent_permissions`, `goals`, `plan_steps`, `messages`, `approvals`, `artifacts`, `memories`, `events` (partitioned by day), `usage`, `audit_log`. Fast-changing agent state lives in the agent's Temporal workflow; Postgres holds the browsable record.
+Every table has `tenant_id` with Postgres RLS. Tables: `tenants`, `users`, `rooms`, `agents` (+ `voice_provider`, `voice_id`, `appearance` JSONB, `skills[]`), `agent_permissions`, `goals`, `cards` (whiteboard: owner, status, depends_on, claimed_by, claim lease), `plan_steps`, `messages`, `approvals`, `artifacts`, `memories`, `events` (partitioned by day), `usage`, `audit_log`. Fast-changing agent state lives in the agent's Temporal workflow; Postgres holds the browsable record.
 
 ## 7. 3D office performance budget
 
@@ -215,8 +271,16 @@ Goal: talk to an agent and hear it reply, with every stage measured.
 5. **Voice catalogue:** `voices.json` (provider, id, gender, language, style, sample) for the voice picker.
 - **Gate:** end of speech → first audio < 1.5 s p50 (stretch 1.2 s) over 20+ turns, per-stage table; name routing ≥ 90%; barge-in stops audio < 200 ms. Record a 20-second clip.
 
-### Phase 3 — The spine (≈2 weeks). Make one agent real and durable.
-1. `db/0001_init.sql`: tenants, users, agents (with `voice_id`, `appearance`), goals, events, usage; RLS on all.
+### Phase 3 — Persistent Manager (the demo). Four milestones, each with a live demo and a measured number.
+Test agent done (2026-12-20/21): LangGraph ReAct agent driving its own E2B computer, approvals via `interrupt()`, call limits; Rust sandbox controller + 2 vCPU E2B template (`agent/agents/test/`, `server/sandbox`, `infra/e2b`).
+- **M1 Durable:** Manager as a Temporal workflow (LangGraph loop in activities), whiteboard in Postgres, chat. Demo: kill the worker mid-task; it resumes with no duplicate cards or emails.
+- **M2 Always-on:** heartbeat, self-scheduling, one real Composio trigger (new CRM lead). Demo: a lead arrives at 3 AM, the Manager wakes, adds a card, hands it to GTM.
+- **M3 Team:** Researcher and GTM pull cards in the background; Manager stays reachable. Demo: steer the Manager mid-task and get an instant answer.
+- **M4 Learns:** founder edits become memory, nightly reflect, scored task set. Demo: one edit changes the next draft; score before vs after.
+- Approvals and Langfuse traces run through all four. Output: 2-min video (goal → sleep → standup → approve), architecture diagram, LEARNING entries with numbers.
+
+### Phase 3b — The spine pieces M1 needs
+1. `db/0001_init.sql`: tenants, users, agents (with `voice_id`, `appearance`, `role_config`), goals, cards, events, usage; RLS on all.
 2. `server/gateway` (Rust): JWT check (Clerk), `/health`, one WebSocket per office streaming events; local Postgres + Valkey via `infra/docker-compose.yml`.
 3. Temporal Cloud namespace; `agent/agents`: one agent workflow per `agent_id` with a signal mailbox; a goal → plan → one LLM step → report to S3 as an activity.
 4. Events from the workflow → Valkey stream → gateway → browser (plain 2D list, no 3D yet).

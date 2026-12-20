@@ -32,6 +32,8 @@ PW_ACTION = daytona_sandbox.PW_ACTION
 # E2B list price (third-party price pages checked 2026-12-20, estimate, not a bill):
 # $0.000014 per vCPU-second, $0.0000045 per GiB-second (= $0.0504 / $0.0162 per hour).
 E2B_VCPU_H, E2B_GIB_H = 0.0504, 0.0162
+# Custom template from infra/e2b/template.py (2 vCPU / 2 GiB, Chromium baked in). Empty = E2B default desktop.
+TEMPLATE = None
 
 
 class E2BBox:
@@ -47,7 +49,7 @@ class E2BBox:
     # ---------- lifecycle ----------
     def create(self):
         t = time.perf_counter()
-        self.sandbox = Sandbox.create(resolution=(1280, 800), dpi=96, timeout=900,  # auto-kill after 15 min
+        self.sandbox = Sandbox.create(template=TEMPLATE, resolution=(1280, 800), dpi=96, timeout=900,  # auto-kill after 15 min
                                       metadata={"purpose": "langgraph-browser-test"})
         self.t_created = time.perf_counter()
         self.timings["create_s"] = self.t_created - t
@@ -64,6 +66,9 @@ class E2BBox:
         self.timings["desktop_start_s"] = time.perf_counter() - t
 
         t = time.perf_counter()
+        if TEMPLATE:  # our template has Playwright, Chromium and the scripts baked in
+            self.timings["install_s"] = 0.0
+            return self._start_after_install(t)
         r = self.sh("python3 -m pip install -q --user playwright 2>&1 | tail -2 || "
                     "python3 -m pip install -q --break-system-packages playwright 2>&1 | tail -2; "
                     "python3 -m playwright install chromium 2>&1 | tail -1", timeout=600)
@@ -72,8 +77,9 @@ class E2BBox:
 
         self.sandbox.files.write(f"{HOME}/browser_server.py", BROWSER_SERVER)
         self.sandbox.files.write(f"{HOME}/pw_action.py", PW_ACTION)
+        self._start_after_install(time.perf_counter())
 
-        t = time.perf_counter()
+    def _start_after_install(self, t):
         if not self._start_browser():
             deps = self.sh("sudo python3 -m playwright install-deps chromium 2>&1 | tail -2", timeout=600)
             self.log(f"[e2b] browser did not start; install-deps: {deps['out'][-200:]}\n"
@@ -217,7 +223,9 @@ if __name__ == "__main__":
     ap.add_argument("--max-model-calls", type=int, default=12)
     ap.add_argument("--max-tool-calls", type=int, default=20)
     ap.add_argument("--max-loop", type=int, default=40, help="LangGraph recursion_limit")
+    ap.add_argument("--template", default="", help="E2B template name, e.g. ai-company-agent-desktop")
     a = ap.parse_args()
+    TEMPLATE = a.template or None
     smoke_e2b() if a.smoke else agent.run_task(a)
 
 
@@ -261,3 +269,10 @@ if __name__ == "__main__":
 #   Stuck / weak spots: the approval gate fired on the room card's "Book now" (which only opens the
 #   guest form), so guest details were never filled - the keyword gate is too early for this site.
 #   Date inputs were typed as text and worked; no CAPTCHA, no login.
+#
+# 2026-12-21  --smoke --template ai-company-agent-desktop (infra/e2b/template.py, 2 vCPU / 2 GiB,
+#   Playwright + Chromium baked in; template build took 1m0s). n=1.
+#   create 9.1s | stream 2.7s | install 0s (was 9.9s) | browser up 13.8s (was 4.1s: first Chromium
+#   launch on 2 vCPU is slower) -> setup ~25.6s vs ~24.1s before: about the same time.
+#   Same sites reachable, both browser paths work. Sandbox alive 37s -> est $0.0014 vs $0.0064 on the
+#   default 8 vCPU / 8 GiB (~4.7x cheaper per second).
