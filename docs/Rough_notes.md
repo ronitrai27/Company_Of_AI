@@ -39,3 +39,41 @@ Milestone	What you build	What you show
 2. Always-on	Heartbeat, self-scheduling, one real trigger (new lead in the CRM)	A new lead arrives at 3 AM; the Manager wakes, adds a card and hands it to GTM
 3. A team	Researcher and GTM pick up cards from the board in the background	Redirect the Manager while GTM is mid-task; it answers right away
 4. Learns	Your edits become memory; nightly review; scored test tasks	Edit one draft; the next draft follows your style. Show the score before and after
+
+7. Memory kinds
+Working: the Temporal workflow state plus the LangGraph thread. It isn't stored as memory rows.
+Episodic: saved automatically when a card ends: goal, what was done, outcome, cost, links to traces. The model doesn't decide this.
+Semantic: facts, each with a source, valid_from and valid_to, and a confidence score. Facts are closed, never deleted.
+Procedural: learned "lessons" kept on top of the seed playbook. The seed playbook itself is never rewritten. A lesson starts as a hypothesis and becomes active once 3 or more episodes support it.
+Preference: style notes taken from the founder's edits to drafts (we compare the draft with the edited version).
+
+8. Giving each agent limited tools
+
+Composio supports this directly. The setup that fits our rules:
+
+One Composio user_id per founder, not per agent. The founder connects Gmail, Apollo and the rest once. If each agent had its own user_id, the founder would have to connect Gmail once per agent.
+One Composio session per agent. Each session has its own allowlist. The Researcher's session has no Gmail toolkit, so it can't call Gmail even though the founder's Gmail is connected.
+The allowlist lives in the role config, so adding a role is still writing a config, not code.
+
+Draft per-role setup (Manager and Researcher follow the same pattern):
+
+# GTM
+composio:
+  toolkits: [gmail, apollo, clay]
+  tools:
+    gmail: [GMAIL_FETCH_EMAILS, GMAIL_CREATE_EMAIL_DRAFT, GMAIL_SEND_EMAIL]
+  approval_required: [GMAIL_SEND_EMAIL, APOLLO_*_DELETE*]   # enforced by server/policy
+
+# Researcher
+composio:
+  toolkits: [firecrawl, tavily, gmail]
+  tools:
+    gmail: [GMAIL_FETCH_EMAILS, GMAIL_CREATE_EMAIL_DRAFT]   # read + draft, no send
+
+# Manager
+composio:
+  toolkits: [gmail]
+  tools:
+    gmail: [GMAIL_FETCH_EMAILS, GMAIL_CREATE_EMAIL_DRAFT]
+
+At runtime, composio.create(user_id=founder, toolkits={"enable": [...]}, tools={"gmail": {"enable": [...]}}) builds each agent's session from its config.
