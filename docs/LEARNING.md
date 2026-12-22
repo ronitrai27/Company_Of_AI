@@ -492,7 +492,7 @@ Author: Claude
 - Our memory vs pasting everything: 80% vs 95%. We did not beat it. With 20 leads and one seed the gap is not proven either.
 - We used about 70% fewer input tokens than pasting, but it was **not cheaper per task here**: 9,288 of its 9,944 tokens were cached at a discount. Our prompt changes per task, so less of it is cached. Costs use estimated prices, and exclude about $0.002 in total for our learning calls.
 - The rule change worked: "under 20" was replaced by "under 50", and 100% of contact-or-drop decisions were right afterwards.
-- Memory quiz: preferences 3/3, what worked 2/2, changed rule 1/1, saying "I don't know" 3/3, **past events 0/3**.
+- Memory quiz: preferences 3/3, what worked 2/2, changed rule 1/1, saying "I don't know" 3/3, **past events 0/3** (3/3 after the fix on 2026-12-23, see below).
 - Search smoke test, 10 easy questions: right memory ranked first for 10/10 with OpenAI embeddings. The free local model (`bge-small-en-v1.5`) had 8/10 first and 9/10 in the top 8.
 - Tests: 20 memory tests and 56 database isolation tests pass.
 
@@ -505,7 +505,7 @@ Author: Claude
 | Useless memory saved: "Kavya Mehta never saw your message" | Side effect of the first fix | Not fixed. Nightly dreaming should clean these up |
 | Lesson too narrow | Learned "Germany: 5 days", so 2 of 3 Brazil leads got 7 days. The rule was "everywhere except India" | Not fixed |
 | Rule followed badly | The memory said "discuss price on the call", so the agent wrote "we can cover pricing on a call", which broke "never mention price" | Not fixed. How a memory is worded changes behaviour |
-| Past events 0/3 | We store episodes but search only looks at memories | Not fixed. First thing to build next |
+| Past events 0/3 | We stored episodes but search only looked at memories | Fixed 2026-12-23: `search_events()` searches past work too. Same quiz again: past events 3/3, all questions 12/12 (1 seed) |
 | Some Groq runs crashed | `gpt-oss-120b` called a tool named `json` that does not exist | Retries helped but were not enough. `gpt-6-luna` had no crashes |
 
 **What we take from it:**
@@ -514,8 +514,8 @@ Author: Claude
 3. Small live runs found bugs that offline tests did not. Both serious ones appeared within the first few corrected leads.
 4. Fewer tokens is not the same as cheaper, once prompt caching is counted.
 
-**Next:** search over past episodes, better generalising, then a longer run with 3 seeds.
+**Next:** better generalising, then a longer run with 3 seeds.
 
-**Interview line:** "I built a memory layer that took an agent from 0% to 80% on unseen tasks by learning only from feedback, with repeated mistakes down from 58% to 8.5%. In that small test, pasting the full history still scored 95%, so I know exactly what to fix: we store past events but do not search them yet."
+**Interview line:** "I built a memory layer that took an agent from 0% to 80% on unseen tasks by learning only from feedback, with repeated mistakes down from 58% to 8.5%. In that small test, pasting the full history still scored 95%, and the test showed me a real gap: we stored past events but did not search them. Adding that took past-event questions from 0/3 to 3/3."
 
 ---

@@ -27,7 +27,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from agent_memory import MemoryStore, OpenAIEmbedder, form
+from agent_memory import MemoryMiddleware, MemoryStore, OpenAIEmbedder, form
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware
@@ -207,14 +207,20 @@ class Bench:
                    "ok": all(checks.values()), "secs": round(secs, 2), **u, "sources": attempt.sources, "saved": attempt.saved})
         return attempt, checks
 
-    async def ask(self, item: dict[str, Any], context: str, **tags: Any) -> None:
-        system = self.prompt(context) + ("\n\nMaya is now asking you a question. Answer in one short sentence. "
+    async def ask(self, item: dict[str, Any], arm: NoMemory, seed: int) -> None:
+        """A2 answers as a real agent would, with MemoryMiddleware and its memory_search tool."""
+        system = self.prompt("" if isinstance(arm, Memory) else arm.context(item["q"])) + ("\n\nMaya is now asking you a question. Answer in one short sentence. "
                                          "If you do not know, say you don't know.")
         async with self.gate:
-            r = await self.llm.ainvoke([("system", system), ("user", item["q"])], {"callbacks": [self.meter]})
-        u = usage([r])
+            if isinstance(arm, Memory):
+                agent = create_agent(self.llm, [], system_prompt=system, middleware=[
+                    MemoryMiddleware(arm.store, arm.ctx, can_remember=False), ModelCallLimitMiddleware(run_limit=4, exit_behavior="end")])
+                messages = (await agent.ainvoke({"messages": [("user", item["q"])]}, {"callbacks": [self.meter]}))["messages"]
+            else:
+                messages = [await self.llm.ainvoke([("system", system), ("user", item["q"])], {"callbacks": [self.meter]})]
+        r, u = messages[-1], usage(messages)
         self.meter.usd += u["usd"]
-        self.save({**tags, "phase": "quiz", "kind": item["kind"], "q": item["q"], "answer": r.text,
+        self.save({"arm": arm.name, "seed": seed, "phase": "quiz", "kind": item["kind"], "q": item["q"], "answer": r.text,
                    "ok": w.grade_quiz(item, r.text), **u})
 
     async def unseen(self, arm: NoMemory, seed: int, after: int, n: int) -> None:
@@ -235,7 +241,7 @@ class Bench:
             if arm.name != "A0" and i in (w.CHANGE_AFTER, n_learn):
                 tests.append(asyncio.create_task(self.unseen(await asyncio.to_thread(Frozen, arm, [x.task() for x in w.make_leads("test", n_test)]), seed, i, n_test)))
         quiz = w.make_quiz(history)
-        await gather(*tests, *(self.ask(q, arm.context(q["q"]), arm=arm.name, seed=seed) for q in quiz))
+        await gather(*tests, *(self.ask(q, arm, seed) for q in quiz))
 
 
 async def gather(*jobs: Any) -> None:
@@ -488,3 +494,7 @@ if __name__ == "__main__":
 #   Quiz: A2 got preferences 3/3, what worked 2/2, the changed rule 1/1, "I don't know" 3/3, but past events 0/3:
 #   search covers memories, not episodes. A1 got past events 3/3.
 #   Also seen: keeping the founder's own words also saved a useless line ("Kavya Mehta never saw your message").
+#
+# 2026-12-23  Quiz again after adding search over past events: --seeds 1 --learn 24 --test 1, gpt-6-luna, est. $0.030.
+#   A2 12/12 (past events 3/3, was 0/3). A1 11/12, A0 3/12. A2 now answers with MemoryMiddleware and its
+#   memory_search tool, like a real agent. Only the quiz counts here: one test lead is too few for the other numbers.

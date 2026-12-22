@@ -1,6 +1,6 @@
 # MEMORY: how our agents learn
 
-Status (2026-12-22): **database, store, search and learning from feedback work in `agent/memory/`, confirmed with small checks. First small benchmark run: no memory 0%, our memory 80%, raw history 95% (1 seed, 20 leads; details at the bottom of `memory_bench.py`). Known gap: past events are stored but not searched. Large benchmark postponed.** This is the detail behind SPECS §5.6. Every number is a target or an estimate unless it says "measured".
+Status (2026-12-23): **the memory agents need now is built in `agent/memory/`: save, search, versions, undo, learning from feedback, and search over past events. Nightly dreaming and skills are left for later. See "Done and left" in §12.** This is the detail behind SPECS §5.6. Every number is a target or an estimate unless it says "measured".
 
 ## 1. The idea
 
@@ -192,7 +192,8 @@ Workflow inputs carry IDs, not message text, so private content does not sit in 
 - **Index:** exact search first. pgvector's approximate index filters after searching, so it can miss rows for a small tenant. Add HNSW with iterative scans when measured latency needs it.
 - **Prompt caching:** retrieved memories go after the fixed prompt, so the cache still works.
 - **Voice:** fetch as soon as the agent's name is heard.
-- **Mid-task:** a `memory_search` tool, called through `server/policy`.
+- **Mid-task:** a `memory_search` tool, called through `server/policy`. It searches memories and the agent's own past events.
+- **Past events** may quote outside text, so they are only shown as a tool result, never in the system prompt. An agent sees its own work, and not work done with another user.
 
 ## 8. Dreaming
 
@@ -282,16 +283,41 @@ Results go at the bottom of the test file. LEARNING.md entries are drafted in ch
 
 Each phase ends with a check. If it fails, fix or simplify before moving on.
 
-**Decided 2026-12-22:** build up to Phase 3 and confirm it with small checks. The large benchmark runs (3 seeds, Recall@8, LongMemEval) are postponed, so there is no publishable number yet. Dreaming and skills come later, with the real agents.
+**Decided 2026-12-22:** build up to Phase 3 and confirm it with small checks. The large benchmark runs (3 seeds, Recall@8, LongMemEval) are postponed, so there is no publishable number yet.
+
+### Done and left (2026-12-23)
+
+**Done**
+- Tables, tenant isolation, scopes
+- Save, search, versions, undo, "remember this" in a chat
+- Learning from an episode and its feedback (`form()`), called by hand
+- Search over past events (`search_events()`, inside the `memory_search` tool)
+- LangGraph plug-in, demo agent, small benchmark
+
+**Left, on purpose (decided 2026-12-23): build later**
+- **Nightly dreaming** (Phase 4)
+- **Skills** (Phase 5)
+
+**Left, needed when the real agents are connected**
+- A Temporal worker that runs `form()` and `embed_pending()` in the background
+- Learning cost saved in `dream_runs.cost_usd`, and a budget check before each run
+- Calling the memory tools through `server/policy`
+- Connecting Manager, Researcher and GTM (Phase 6)
+
+**Known limits**
+- About 800 tokens of rules are always loaded. Past that, the least important ones only appear if search finds them.
+- Lessons can be too narrow: "Germany: 5 days" was not applied to Brazil.
+- Past-event search reads all of an agent's episodes. Add an index when that gets slow.
+
 
 | Phase | Build | Done when |
 |---|---|---|
 | **0. Database** ✅ | Local Postgres 18 + pgvector in Docker, core and memory tables, RLS, app role | Tests prove no read or write crosses tenants, a missing tenant returns nothing, and episodes cannot be edited |
 | **1. Benchmark** ✅ small run only | Demo agent, fake tools, hidden rules, checkers. Run A0, A1, ceiling | Ceiling beats A0 by ≥ 30 points. If not, the tasks do not need memory, so rewrite them |
-| **2. Store and find** ✅ code, small checks only | Scopes, versions, rollback, fast path, embeddings, hybrid search | Recall@8 ≥ 80% on hand-written memories, 0 scope leaks, rollback works, LongMemEval score recorded |
+| **2. Store and find** ✅ small checks only | Scopes, versions, rollback, fast path, embeddings, hybrid search | Recall@8 ≥ 80% on hand-written memories, 0 scope leaks, rollback works, LongMemEval score recorded |
 | **3. Background formation** (code ✅, small A2 run ✅, Temporal workflow not done) | Episodes, summaries, micro dream, validator, Temporal workflow (local dev server). Run A2 | Repeat mistakes at least halve against A0; planted instructions never become lessons; a killed worker leaves no duplicates |
-| **4. Dreaming** | Nightly merge, dispute, supersede, promote. Run A3 | A3 beats A2, and recovers from the rule change within 5 tasks |
-| **5. Skills** | Skill tables, weekly dream, evaluation, rollback. Run A4 | A4 beats A3 on unseen tasks and nothing else gets worse |
+| **4. Dreaming** (later) | Nightly merge, dispute, supersede, promote. Run A3 | A3 beats A2, and recovers from the rule change within 5 tasks |
+| **5. Skills** (later) | Skill tables, weekly dream, evaluation, rollback. Run A4 | A4 beats A3 on unseen tasks and nothing else gets worse |
 | **6. Into the product** | Manager, Researcher and GTM use it; Neon for the hosted demo; user controls; standup | One founder edit changes the next draft, live; full results published |
 
 Phases 0–5 do not wait for the persistent Manager. Phase 6 needs SPECS milestones M1–M3.

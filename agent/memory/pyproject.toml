@@ -22,3 +22,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["agent_memory"]
 package-dir = { agent_memory = "." }
+
+[tool.ruff]
+line-length = 110

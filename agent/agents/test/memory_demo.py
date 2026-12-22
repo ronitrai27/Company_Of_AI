@@ -6,7 +6,8 @@
 1. Two new leads with an empty memory.
 2. Four other leads. Maya corrects each one, and form() turns the corrections into memories.
 3. The same two leads again. Arjun was never corrected on them, so any gain comes from what he learned elsewhere.
-4. Maya tells him three facts, then asks about them in a brand-new conversation, plus one thing she never said.
+4. Maya asks about one of those past leads, in a new conversation.
+5. Maya tells him three facts, then asks about them in a brand-new conversation, plus one thing she never said.
 
 It writes to the local database under a new demo company, so you can look at the tables afterwards.
 Results are at the bottom of this file.
@@ -84,6 +85,7 @@ def main() -> None:
 
     if not a.quick:
         exam("BEFORE, empty memory")
+    attempts = []
     for i, lead in enumerate(lessons):
         if a.quick:
             draft = {"decision": "contact", "channel": "email", "subject": "Nimbus Desk", "follow_up_days": 3, "body": "Our price is fair. " + "word " * 70}
@@ -91,10 +93,12 @@ def main() -> None:
             checks = w.check(lead, attempt, 1)
         else:
             attempt, checks, result = handle(lead)
+        attempts.append(attempt)
         note = w.founder_feedback(lead, attempt, checks, 1, random.Random(i))
         key = f"{lead.id}:{uuid4().hex[:6]}"
         episode = store.record_episode(ctx, key=key, goal=lead.task(), outcome="success" if all(checks.values()) else "partial",
-                                       trace=[{"trust": "agent", "text": str(attempt.saved)}], source_type="test", recall=recalled(result))
+                                       trace=[{"trust": "external", "text": f"{lead.person}, {lead.title}, {lead.company}, {lead.industry}, {lead.country}"},
+                                              {"trust": "agent", "text": str(attempt.saved)}], source_type="test", recall=recalled(result))
         fb = store.add_feedback(ctx, key=key, source="founder", verdict="accepted" if all(checks.values()) else "edited", episode=episode, note=note)
         r = form(store, llm, ctx, episode, [fb])
         print(f"  Maya: {note}")
@@ -109,6 +113,12 @@ def main() -> None:
         agent = create_agent(llm, [], system_prompt=w.PERSONA.split("\n\n")[0] + "\nAnswer briefly. If you do not know something, say you don't know.",
                              middleware=[MemoryMiddleware(store, ctx), limit, retry])
         return agent.invoke({"messages": [("user", text)]})["messages"][-1].text
+
+    past, sent = lessons[1], attempts[1].saved or {}
+    answer = chat(f"Which company was lead {past.id} from, which industry are they in, and did you contact or drop them?")
+    print(f"Past event: {answer}")
+    for name, pattern in (("company", past.company), ("industry", past.industry), ("decision", r"^(?!.*know).*dropped" if sent.get("decision") == "drop" else r"^(?!.*know).*contacted")):
+        print(f"  {'ok ' if re.search(pattern, answer, re.IGNORECASE) else 'MISS'} {name}")
 
     chat("Remember three things: our launch is on 12 May, our refund window is 45 days, and Priya answers support on weekends.")
     answer = chat("Four quick questions. When is our launch? How long is the refund window? Who answers support on weekends? What is my birthday?")
@@ -144,3 +154,8 @@ if __name__ == "__main__":
 #   the unknown one, 118 s, no crashes. Misses: fintech on LinkedIn (never
 #   mentioned) and one follow-up time. The model now counted a repeated rule as support, so the safety net for that
 #   earlier bug was not needed here and is still only tested offline.
+#
+# 2026-12-23  gpt-6-luna after the cleanup. Before 6/16, after 13/16, recall 3/3 plus the unknown one, 141 s. The difference
+#   from 14/16 is one check on two leads, so it says nothing. Past event: company and industry right, but it did not know
+#   whether the lead was contacted, because the rewritten summary had left that out (the pattern wrongly said ok).
+#   Fix: past events now also show the agent's own recorded action. Confirmed in the memory_bench.py quiz (3/3).

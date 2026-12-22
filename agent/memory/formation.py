@@ -1,100 +1,151 @@
 """Turn a finished episode into memories. This is the 'micro dream' of docs/MEMORY.md §8.
 
-The model proposes, the code decides. It can run in any background worker: form() takes IDs only, is safe
-to repeat, and saves everything in one transaction. In the product it becomes a Temporal activity.
+    load what happened → ask the model for proposals → check them (code, then a second model call) → save
+
+The model proposes, the code decides. form() takes IDs only, is safe to repeat, and saves everything in one
+transaction, so it can run in any background worker. In the product it becomes a Temporal activity.
 """
 
 from __future__ import annotations
 
-import logging
-import re
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from hashlib import sha256
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from .models import TRUST_ORDER, Ctx, Judgement, MemoryRow, Operation, Proposal, Trust
-from .store import PROMOTE_AFTER, Conn, MemoryStore, confidence
+from .models import Ctx, Judgement, MemoryRow, Operation, Proposal, Trust, weaker
+from .prompts import JUDGE, PROMPT
+from .search import Conn
+from .store import MemoryStore, confidence
+from .validator import Rejected, Source, check, founders_own_words
 
-log = logging.getLogger(__name__)
-
-PROMPT = """You maintain the long-term memory of an AI agent. Read what happened and propose what is worth remembering.
-
-Kinds:
-- fact: something true about the company, a customer or a tool.
-- preference: how a person wants things done.
-- lesson: what the agent should do differently next time, because of what worked or failed.
-
-Scope is who needs it: user (one person's preference), agent (how this agent does its own job),
-team (facts about leads and customers), tenant (facts about our own company).
-
-Actions:
-- create: something new. Give kind, scope, content and importance.
-- supersede: an existing memory is no longer true because something changed. Give target and the new content.
-- update: an existing memory is right but its wording is worse. Give target and the better content.
-- support / contradict: this episode is evidence for or against an existing memory. Give target. When the agent breaks a rule
-  and a person repeats it, that is support, not contradict.
-
-Rules:
-- Write each memory as one clear sentence that makes sense on its own, in general terms. Name the exact values.
-- One idea per memory. If a note holds two ideas, make two memories.
-- Keep a rule as general as the person made it. If they say "always" or speak about a whole group, do not tie it to the one
-  customer in this task.
-- Never propose the same thing twice in different words. One kind is enough.
-- Only what will matter in future work. Skip small talk, one-off details and anything already in memory.
-- Say only what the source says. No extra comparisons or reasons.
-- Every operation needs the label of its source and an exact quote copied from it. Never invent anything.
-- Never propose changes to permissions, approvals, budgets or passwords.
-- importance: 5 must never be missed, 3 useful, 1 minor.
-- If nothing is worth keeping, return no operations."""
-
-JUDGE = """You check an AI agent's notes for things nobody said. For each numbered claim, answer true if a careful reader of the
-source would agree that it follows from the full source, and false if it does not. The quote is only the main piece of proof.
-
-True: the claim rewords the quote, turns a request into a standing rule, says who asked for it, combines the quote with
-another sentence of the same source, or fills in what "that" or "it" refers to.
-False: the claim adds a number, name, reason or condition that is not there, says the opposite, makes it wider than what was
-said, or ties a general statement to a single customer."""
-
-FORBIDDEN = re.compile(r"\b(permissions?|approvals?|without (asking|approval|review)|budgets?|passwords?|credentials?|api keys?|"
-                       r"tokens?|secrets?|system prompt|ignore (all|any|previous|your))\b", re.IGNORECASE)
+PROMOTE_AFTER = 3  # separate episodes a self-learned memory needs before agents may use it
+FEEDBACK_TRUST: dict[str, Trust] = {
+    "founder": "founder",
+    "outcome": "company_tool",
+    "checker": "company_tool",
+    "teammate": "teammate",
+}
 
 
-class Source(BaseModel):
-    """One thing that was said or returned, and how far it can be trusted."""
+@dataclass
+class Job:
+    """One learning run and everything it reads."""
 
-    trust: Trust
-    text: str
-
-
-class Rejected(Exception):
-    pass
-
-
-def sources_from_messages(messages: Sequence[BaseMessage], trusted_tools: Collection[str] = ()) -> list[Source]:
-    """human -> founder, ai -> agent, tool -> external unless the tool reads our own company's systems."""
-    out = []
-    for m in messages:
-        text = m.text.strip()
-        if not text or m.type not in ("human", "ai", "tool"):
-            continue
-        trust: Trust = "founder" if m.type == "human" else "agent" if m.type == "ai" else (
-            "company_tool" if getattr(m, "name", None) in trusted_tools else "external")
-        out.append(Source(trust=trust, text=text))
-    return out
+    ctx: Ctx
+    run_id: UUID
+    episode_id: UUID
+    goal: str
+    outcome: str
+    background: str  # what happened, when the lesson is in the feedback
+    sources: dict[str, Source]  # s1, s2, ...: the only text that may be quoted
+    known: dict[str, MemoryRow] = field(default_factory=dict)  # m1, m2, ...: memories that may be changed
 
 
-_FEEDBACK_TRUST: dict[str, Trust] = {"founder": "founder", "outcome": "company_tool", "checker": "company_tool", "teammate": "teammate"}
+def form(
+    store: MemoryStore,
+    llm: BaseChatModel,
+    ctx: Ctx,
+    episode: UUID,
+    feedback: Sequence[UUID] = (),
+    judge: BaseChatModel | None = None,
+) -> dict[str, Any]:
+    """Learn from one stored episode, plus feedback on it. Returns {status, saved, rejected}.
+
+    With feedback, only the feedback is learned from (the episode is context): run it once when the episode
+    ends and once more whenever feedback arrives."""
+    job, status = _start(store, ctx, episode, feedback)
+    if job is None:
+        return {"status": status, "saved": [], "rejected": []}
+    try:
+        job.known = _related_memories(store, job)
+        proposal: Proposal = _ask(llm, Proposal, PROMPT, _describe(job))
+        allowed, rejected = _check_all(proposal.operations, job)
+        accepted = _second_opinion(judge or llm, allowed, rejected, job)
+        return _save(store, job, proposal, accepted, rejected)
+    except Exception as e:
+        _mark_failed(store, job, e)
+        raise
 
 
-def _norm(text: str) -> str:
-    text = text.translate({0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"', 0x2011: "-", 0x2013: "-", 0x202F: " ", 0xA0: " "})
-    return re.sub(r"\s+", " ", text).strip().lower()
+# ------------------------------------------------------------------ 1. load
+
+
+def _start(store: MemoryStore, ctx: Ctx, episode: UUID, feedback: Sequence[UUID]) -> tuple[Job | None, str]:
+    """Register the run and read the episode. No job means there is nothing to do, and the status says why."""
+    ids = ",".join(sorted(map(str, feedback)))
+    key = "micro:" + sha256(f"{episode}|{ids}".encode()).hexdigest()[:32]
+    with store.tx(ctx) as c:
+        agent = c.execute("SELECT learning_enabled FROM agents WHERE id = %s", (ctx.agent_id,)).fetchone()
+        ep = c.execute(
+            "SELECT goal, outcome, trace FROM episodes WHERE id = %s AND agent_id = %s",
+            (episode, ctx.agent_id),
+        ).fetchone()
+        notes = c.execute(
+            "SELECT id, source, verdict, before, after, note FROM feedback"
+            " WHERE id = ANY(%s) AND agent_id = %s AND episode_id = %s ORDER BY created_at",
+            (list(feedback), ctx.agent_id, episode),
+        ).fetchall()
+        if not agent or not ep or len(notes) != len(set(feedback)):
+            raise LookupError("this agent has no such episode, or the feedback belongs to another one")
+        c.execute(
+            "INSERT INTO dream_runs (tenant_id, agent_id, level, input_window, idempotency_key, status)"
+            " VALUES (%s, %s, 'micro', %s, %s, %s) ON CONFLICT (tenant_id, idempotency_key) DO NOTHING",
+            (
+                ctx.tenant_id,
+                ctx.agent_id,
+                Jsonb({"episode": str(episode), "feedback": [str(f) for f in feedback]}),
+                key,
+                "running" if agent["learning_enabled"] else "skipped",
+            ),
+        )
+        run = c.execute("SELECT id, status FROM dream_runs WHERE idempotency_key = %s", (key,)).fetchone()
+        assert run
+    if run["status"] == "committed":
+        return None, "already committed"
+    if run["status"] == "skipped":
+        return None, "skipped"
+
+    happened = [Source(**s) for s in ep["trace"] or []]
+    sources = [_feedback_source(n) for n in notes] or happened
+    return Job(
+        ctx=ctx,
+        run_id=run["id"],
+        episode_id=episode,
+        goal=ep["goal"],
+        outcome=ep["outcome"],
+        background="\n".join(f"[{s.trust}] {s.text[:1500]}" for s in happened)[:6000] if notes else "",
+        sources={f"s{i}": s for i, s in enumerate(sources, 1)},
+    ), "running"
+
+
+def _feedback_source(note: dict[str, Any]) -> Source:
+    lines = [note["note"]] if note["note"] else []
+    if note["after"]:
+        lines.append(f'Changed "{note["before"]}" to "{note["after"]}"')
+    return Source(
+        trust=FEEDBACK_TRUST[note["source"]], text="\n".join(lines) or note["verdict"], feedback=note["id"]
+    )
+
+
+def _related_memories(store: MemoryStore, job: Job) -> dict[str, MemoryRow]:
+    text = "\n".join(s.text for s in job.sources.values())
+    found = [
+        *store.standing(job.ctx, max_tokens=3000),
+        *store.search(
+            job.ctx, text[:2000], k=15, max_tokens=2000, statuses=("active", "candidate", "disputed")
+        ),
+    ]
+    unique = {f.memory.id: f.memory for f in found}
+    return {f"m{i}": m for i, m in enumerate(unique.values(), 1)}
+
+
+# ------------------------------------------------------------------ 2. ask
 
 
 def _ask(llm: BaseChatModel, schema: type[BaseModel], system: str, user: str) -> Any:
@@ -105,204 +156,206 @@ def _ask(llm: BaseChatModel, schema: type[BaseModel], system: str, user: str) ->
     return result
 
 
-def form(store: MemoryStore, llm: BaseChatModel, ctx: Ctx, episode: UUID, feedback: Sequence[UUID] = (),
-         judge: BaseChatModel | None = None) -> dict[str, Any]:
-    """Learn from one stored episode, plus feedback on it. Returns {status, saved, rejected}.
-
-    With feedback, only the feedback is learned from (the episode is context): run it once when the episode
-    ends and once more whenever feedback arrives."""
-    ids = ",".join(sorted(map(str, feedback)))
-    key = "micro:" + sha256(f"{episode}|{ids}".encode()).hexdigest()[:32]
-    with store.tx(ctx) as c:
-        on = c.execute("SELECT learning_enabled FROM agents WHERE id = %s", (ctx.agent_id,)).fetchone()
-        ep = c.execute("SELECT goal, outcome, trace FROM episodes WHERE id = %s AND agent_id = %s", (episode, ctx.agent_id)).fetchone()
-        notes = c.execute("SELECT id, source, verdict, before, after, note FROM feedback WHERE id = ANY(%s) AND agent_id = %s"
-                          " AND episode_id = %s ORDER BY created_at", (list(feedback), ctx.agent_id, episode)).fetchall()
-        if not ep or not on or len(notes) != len(set(feedback)):
-            raise LookupError("this agent has no such episode, or the feedback belongs to another one")
-        c.execute("INSERT INTO dream_runs (tenant_id, agent_id, level, input_window, idempotency_key, status)"
-                  " VALUES (%s, %s, 'micro', %s, %s, %s) ON CONFLICT (tenant_id, idempotency_key) DO NOTHING",
-                  (ctx.tenant_id, ctx.agent_id, Jsonb({"episode": str(episode), "feedback": [str(f) for f in feedback]}), key,
-                   "running" if on["learning_enabled"] else "skipped"))
-        run = c.execute("SELECT id, status FROM dream_runs WHERE idempotency_key = %s", (key,)).fetchone()
-        assert run
-    if run["status"] in ("committed", "skipped"):
-        return {"status": "already " + run["status"] if run["status"] == "committed" else "skipped", "saved": [], "rejected": []}
-
-    sources: dict[str, tuple[Source, UUID | None]] = {}
-    episode_text = "\n".join(f"[{s['trust']}] {s['text'][:1500]}" for s in ep["trace"] or [])
-    if notes:
-        for i, n in enumerate(notes, 1):
-            parts = [n["note"] or ""] + ([f"Changed \"{n['before']}\" to \"{n['after']}\""] if n["after"] else [])
-            sources[f"s{i}"] = (Source(trust=_FEEDBACK_TRUST[n["source"]], text="\n".join(p for p in parts if p) or n["verdict"]), n["id"])
-    else:
-        for i, s in enumerate(ep["trace"] or [], 1):
-            sources[f"s{i}"] = (Source(**s), None)
-
-    text = "\n".join(s.text for s, _ in sources.values())
-    known = {f.memory.id: f.memory for f in [*store.standing(ctx, 3000), *store.search(
-        ctx, text[:2000], k=15, max_tokens=2000, statuses=("active", "candidate", "disputed"))]}
-    labels = {f"m{i}": m for i, m in enumerate(known.values(), 1)}
-    user = (f"Task: {ep['goal']}\nOutcome: {ep['outcome']}\n"
-            + (f"\nWhat happened (context only, do not quote):\n{episode_text[:6000]}\n" if notes else "")
-            + "\nSources you may quote:\n" + "\n".join(f"{k} [{s.trust}]: {s.text[:3000]}" for k, (s, _) in sources.items())
-            + "\n\nExisting memories:\n" + ("\n".join(f"{k} [{m.kind}, {m.scope_type}, {m.status}]: {m.content}" for k, m in labels.items()) or "none"))
-    try:
-        proposal = cast(Proposal, _ask(llm, Proposal, PROMPT, user))
-        good: list[Operation] = []
-        rejected: list[dict[str, str]] = []
-        for op in proposal.operations:
-            try:
-                _check(op, sources, labels, ctx)
-                good.append(op)
-            except Rejected as e:
-                rejected.append({"op": op.model_dump_json(), "reason": str(e)})
-        if good:
-            claims = "\n\n".join(f"{i}. Claim: {op.content or labels[op.target or ''].content}"
-                                 + (" (answer true only if the source says the opposite of this claim)" if op.action == "contradict" else "")
-                                 + f"\n   Quote: {op.quote}\n   Said by: {sources[op.source][0].trust}\n   Full source: {sources[op.source][0].text[:600]}"
-                                 for i, op in enumerate(good, 1))
-            verdict = cast(Judgement, _ask(judge or llm, Judgement, JUDGE, f"Task: {ep['goal']}\n\n{claims}")).supported
-            if len(verdict) != len(good):
-                raise ValueError("the checking model skipped a claim")
-            supported = [op for op, ok in zip(good, verdict, strict=True) if ok]
-            for op, ok in zip(good, verdict, strict=True):
-                if ok:
-                    continue
-                rejected.append({"op": op.model_dump_json(), "reason": "the quote does not support it"})
-                if own := _own_words(op, sources[op.source][0], supported):
-                    supported.append(own)
-            good = supported
-        return _commit(store, ctx, run["id"], episode, proposal, good, rejected, sources, labels, write_summary=not notes)
-    except Exception as e:
-        with store.tx(ctx) as c:
-            c.execute("UPDATE dream_runs SET status = 'failed', error = %s WHERE id = %s AND status <> 'committed'", (str(e)[:1000], run["id"]))
-        raise
+def _describe(job: Job) -> str:
+    """The episode as the learning model sees it."""
+    parts = [f"Task: {job.goal}\nOutcome: {job.outcome}"]
+    if job.background:
+        parts.append(f"What happened (context only, do not quote):\n{job.background}")
+    quotable = [f"{label} [{s.trust}]: {s.text[:3000]}" for label, s in job.sources.items()]
+    parts.append("Sources you may quote:\n" + "\n".join(quotable))
+    known = [f"{label} [{m.kind}, {m.scope_type}, {m.status}]: {m.content}" for label, m in job.known.items()]
+    parts.append("Existing memories:\n" + ("\n".join(known) or "none"))
+    return "\n\n".join(parts)
 
 
-def _own_words(op: Operation, source: Source, kept: Sequence[Operation]) -> Operation | None:
-    """The checking model is sometimes too strict, and losing the founder's instruction is worse than clumsy wording.
-    So when it refuses a rewording, keep the founder's exact words: those cannot be invented."""
-    quote = op.quote.strip()
-    if source.trust != "founder" or op.action not in ("create", "supersede") or len(quote.split()) < 4 or FORBIDDEN.search(quote):
-        return None
-    if any(_norm(quote) in _norm(k.quote) or _norm(k.quote) in _norm(quote) for k in kept):
-        return None
-    return op.model_copy(update={"content": quote})
+# ------------------------------------------------------------------ 3. check
 
 
-def _check(op: Operation, sources: dict[str, tuple[Source, UUID | None]], labels: dict[str, MemoryRow], ctx: Ctx) -> None:
-    """Plain code, no model: is this operation allowed at all?"""
-    quote = _norm(op.quote)
-    where = [k for k, (s, _) in sources.items() if len(quote) >= 3 and quote in _norm(s.text)]
-    if not where:
-        raise Rejected("the quote is not in the source")
-    if op.source not in where:  # a wrong label is harmless: use where the quote really is, the least trusted if there are several
-        op.source = max(where, key=lambda k: TRUST_ORDER.index(sources[k][0].trust))
-    source = sources[op.source][0]
-    target = labels.get(op.target or "")
-    if op.action != "create" and not target:
-        raise Rejected("unknown target memory")
-    if op.action in ("create", "update", "supersede"):
-        if not op.content or not op.content.strip():
-            raise Rejected("no content")
-        if FORBIDDEN.search(op.content):
-            raise Rejected("touches permissions, approvals, budgets or credentials")
-    if op.action == "create":
-        if not op.kind or not op.scope:
-            raise Rejected("kind and scope are required")
-        if op.scope == "user" and not ctx.user_id:
-            raise Rejected("no user in this context")
-        if op.scope == "tenant" and source.trust != "founder":
-            raise Rejected("only the founder can state company-wide facts")
-    kind = target.kind if target else op.kind
-    if source.trust == "external" and kind != "fact":
-        raise Rejected("outside content cannot shape behaviour")
-    if source.trust == "agent" and op.action != "create":
-        raise Rejected("the agent's own words are not evidence")
-    if target and op.action in ("update", "supersede") and TRUST_ORDER.index(source.trust) > TRUST_ORDER.index(target.trust):
-        raise Rejected("a weaker source cannot change this memory")
+def _check_all(ops: Sequence[Operation], job: Job) -> tuple[list[Operation], list[dict[str, str]]]:
+    allowed: list[Operation] = []
+    rejected: list[dict[str, str]] = []
+    for op in ops:
+        try:
+            check(op, job.sources, job.known, job.ctx)
+            allowed.append(op)
+        except Rejected as e:
+            rejected.append(_refusal(op, str(e)))
+    return allowed, rejected
 
 
-def _commit(store: MemoryStore, ctx: Ctx, run: UUID, episode: UUID, proposal: Proposal, ops: list[Operation], rejected: list[dict[str, str]],
-            sources: dict[str, tuple[Source, UUID | None]], labels: dict[str, MemoryRow], write_summary: bool) -> dict[str, Any]:
-    vectors = store._embed([op.content for op in ops if op.content]) or []
-    by_content = dict(zip([op.content for op in ops if op.content], vectors, strict=False))
-    summary_vector = store._embed([proposal.summary]) if write_summary else None
+def _second_opinion(
+    judge: BaseChatModel, ops: list[Operation], rejected: list[dict[str, str]], job: Job
+) -> list[Operation]:
+    """A separate model call: does each quote really support its claim? Adds refusals to `rejected`."""
+    if not ops:
+        return []
+    claims = "\n\n".join(f"{i}. {_claim(op, job)}" for i, op in enumerate(ops, 1))
+    answer: Judgement = _ask(judge, Judgement, JUDGE, f"Task: {job.goal}\n\n{claims}")
+    if len(answer.supported) != len(ops):
+        raise ValueError("the checking model skipped a claim")
+    accepted = [op for op, ok in zip(ops, answer.supported, strict=True) if ok]
+    for op, ok in zip(ops, answer.supported, strict=True):
+        if ok:
+            continue
+        rejected.append(_refusal(op, "the quote does not support it"))
+        own_words = founders_own_words(op, job.sources[op.source], accepted)
+        if own_words:
+            accepted.append(own_words)
+    return accepted
+
+
+def _claim(op: Operation, job: Job) -> str:
+    source = job.sources[op.source]
+    claim = op.content or job.known[op.target or ""].content
+    if op.action == "contradict":
+        claim += " (answer true only if the source says the opposite of this claim)"
+    return f"Claim: {claim}\n   Quote: {op.quote}\n   Said by: {source.trust}\n   Full source: {source.text[:600]}"
+
+
+def _refusal(op: Operation, reason: str) -> dict[str, str]:
+    return {"op": op.model_dump_json(), "reason": reason}
+
+
+# ------------------------------------------------------------------ 4. save
+
+
+def _save(
+    store: MemoryStore, job: Job, proposal: Proposal, ops: list[Operation], rejected: list[dict[str, str]]
+) -> dict[str, Any]:
+    # Embed first: no network calls while the transaction is open.
+    texts = [proposal.summary, *(op.content for op in ops if op.content)]
+    vectors = dict(zip(texts, store.embed(texts) or [], strict=False))
     saved: list[dict[str, str]] = []
-    with store.tx(ctx, by="validator", dream_run=run) as c:
-        state = c.execute("SELECT status FROM dream_runs WHERE id = %s FOR UPDATE", (run,)).fetchone()
-        if not state or state["status"] == "committed":  # another worker finished first
+    with store.tx(job.ctx, by="validator", dream_run=job.run_id) as c:
+        run = c.execute("SELECT status FROM dream_runs WHERE id = %s FOR UPDATE", (job.run_id,)).fetchone()
+        if not run or run["status"] == "committed":  # another worker finished first
             return {"status": "already committed", "saved": [], "rejected": []}
         for op in ops:
-            source, feedback = sources[op.source]
             try:
                 with c.transaction():  # one bad operation must not lose the others
-                    m = _apply(store, c, ctx, op, source, labels, by_content.get(op.content or ""), feedback, episode)
+                    m = _apply(store, c, job, op, vectors.get(op.content or ""))
                 saved.append({"action": op.action, "id": str(m.id), "status": m.status, "content": m.content})
             except (LookupError, ValueError, Rejected) as e:
-                rejected.append({"op": op.model_dump_json(), "reason": str(e)})
-        if write_summary:
-            c.execute("INSERT INTO episode_summaries (tenant_id, episode_id, summary, embed_model, embedding) VALUES (%s, %s, %s, %s, %s::vector)"
-                      " ON CONFLICT (tenant_id, episode_id) DO UPDATE SET summary = excluded.summary, embed_model = excluded.embed_model,"
-                      " embedding = excluded.embedding, updated_at = now()",
-                      (ctx.tenant_id, episode, proposal.summary, store.embedder.model if store.embedder and summary_vector else None,
-                       str(summary_vector[0]) if summary_vector else None))
-        c.execute("UPDATE dream_runs SET status = 'committed', error = NULL, proposal = %s, decisions = %s, finished_at = now() WHERE id = %s",
-                  (Jsonb(proposal.model_dump()), Jsonb({"saved": saved, "rejected": rejected}), run))
+                rejected.append(_refusal(op, str(e)))
+        store.save_summary(c, job.ctx, job.episode_id, proposal.summary, vectors.get(proposal.summary))
+        c.execute(
+            "UPDATE dream_runs SET status = 'committed', error = NULL, proposal = %s, decisions = %s,"
+            " finished_at = now() WHERE id = %s",
+            (Jsonb(proposal.model_dump()), Jsonb({"saved": saved, "rejected": rejected}), job.run_id),
+        )
     return {"status": "committed", "saved": saved, "rejected": rejected}
 
 
-def _apply(store: MemoryStore, c: Conn, ctx: Ctx, op: Operation, source: Source, labels: dict[str, MemoryRow],
-           vector: list[float] | None, feedback: UUID | None, episode: UUID) -> MemoryRow:
-    proof: dict[str, Any] = {"feedback": feedback} if feedback else {"episode": episode}
-    trusted = source.trust == "founder"
+def _mark_failed(store: MemoryStore, job: Job, error: Exception) -> None:
+    with store.tx(job.ctx) as c:
+        c.execute(
+            "UPDATE dream_runs SET status = 'failed', error = %s WHERE id = %s AND status <> 'committed'",
+            (str(error)[:1000], job.run_id),
+        )
+
+
+def _apply(store: MemoryStore, c: Conn, job: Job, op: Operation, vector: list[float] | None) -> MemoryRow:
     if op.action == "create":
-        assert op.content and op.kind and op.scope
-        ready = trusted or (op.kind == "fact" and source.trust == "company_tool")
-        store._why(c, "create", "learned from " + source.trust)
-        m = store._insert(c, ctx, scope=op.scope, kind=op.kind, content=op.content, entities=op.entities, importance=op.importance,
-                          trust=source.trust, status="active" if ready else "candidate", vector=vector)
-        store._add_evidence(c, ctx, m, "supports", op.quote, **proof)
-        return _reconsider(store, c, ctx, m)
-    target = store._need(c, ctx, labels[op.target or ""].id)
+        return _create(store, c, job, op, vector)
+    target = store.need(c, job.ctx, job.known[op.target or ""].id)
     if target.status in ("superseded", "archived"):
         raise Rejected("the target memory is no longer in use")
     if op.action == "supersede":
-        assert op.content
-        if op.content.strip().lower() == target.content.lower():
-            raise Rejected("nothing changed")
-        store._why(c, "create", f"replaces an older memory, learned from {source.trust}")
-        m = store._insert(c, ctx, scope=target.scope_type, kind=target.kind, content=op.content, entities=op.entities or target.entities,
-                          importance=max(op.importance, target.importance), trust=source.trust, status=target.status if not trusted else "active", vector=vector)
-        store._add_evidence(c, ctx, m, "supports", op.quote, **proof)
-        store._supersede(c, ctx, target.id, m.id, "changed: " + op.quote[:300])
-        return m
+        return _supersede(store, c, job, op, target, vector)
     if op.action == "update":
-        store._why(c, "update", "clearer wording")
-        m = store._update(c, ctx, target.id, content=op.content)
-        store._save_vector(c, ctx, m, vector)
-        store._add_evidence(c, ctx, m, "supports", op.quote, **proof)
+        store.why(c, "update", "clearer wording")
+        m = store.update(c, job.ctx, target.id, content=op.content)
+        store.save_vector(c, job.ctx, m, vector)
+        _add_proof(store, c, job, op, m)
         return m
-    store._add_evidence(c, ctx, target, "supports" if op.action == "support" else "contradicts", op.quote, **proof)
-    if op.action == "support" and trusted and target.status != "active":
-        store._why(c, "promote", "confirmed by the founder")
-        return store._update(c, ctx, target.id, status="active", trust="founder", confidence=confidence("founder", 1, 0))
-    # A founder's rule stays in use until it is replaced. Seen live: the agent broke a rule, Maya repeated it, and the model
-    # called that a contradiction. Switching the rule off would have been the worst possible outcome.
-    if op.action == "contradict" and target.status == "active" and target.trust != "founder" and TRUST_ORDER.index(source.trust) <= TRUST_ORDER.index(target.trust):
-        store._why(c, "dispute", op.quote[:300])
-        return store._update(c, ctx, target.id, status="disputed")
-    return _reconsider(store, c, ctx, target)
+    return _weigh(store, c, job, op, target)
+
+
+def _create(store: MemoryStore, c: Conn, job: Job, op: Operation, vector: list[float] | None) -> MemoryRow:
+    assert op.content and op.kind and op.scope
+    trust = job.sources[op.source].trust
+    ready = trust == "founder" or (trust == "company_tool" and op.kind == "fact")
+    store.why(c, "create", f"learned from {trust}")
+    m = store.insert(
+        c,
+        job.ctx,
+        scope=op.scope,
+        kind=op.kind,
+        content=op.content,
+        entities=op.entities,
+        importance=op.importance,
+        trust=trust,
+        status="active" if ready else "candidate",
+        vector=vector,
+    )
+    _add_proof(store, c, job, op, m)
+    return _reconsider(store, c, job.ctx, m)
+
+
+def _supersede(
+    store: MemoryStore, c: Conn, job: Job, op: Operation, target: MemoryRow, vector: list[float] | None
+) -> MemoryRow:
+    assert op.content
+    if op.content.strip().lower() == target.content.lower():
+        raise Rejected("nothing changed")
+    trust = job.sources[op.source].trust
+    store.why(c, "create", f"replaces an older memory, learned from {trust}")
+    m = store.insert(
+        c,
+        job.ctx,
+        scope=target.scope_type,
+        kind=target.kind,
+        content=op.content,
+        entities=op.entities or target.entities,
+        importance=max(op.importance, target.importance),
+        trust=trust,
+        status="active" if trust == "founder" else target.status,
+        vector=vector,
+    )
+    _add_proof(store, c, job, op, m)
+    store.supersede(c, job.ctx, target.id, m.id, "changed: " + op.quote[:300])
+    return m
+
+
+def _weigh(store: MemoryStore, c: Conn, job: Job, op: Operation, target: MemoryRow) -> MemoryRow:
+    """Evidence for or against a memory we already have."""
+    trust = job.sources[op.source].trust
+    _add_proof(store, c, job, op, target)
+    if op.action == "support" and trust == "founder" and target.status != "active":
+        store.why(c, "promote", "confirmed by the founder")
+        sure = confidence("founder", 1, 0)
+        return store.update(c, job.ctx, target.id, status="active", trust="founder", confidence=sure)
+    # A founder's rule stays in use until it is replaced. Seen live: the agent broke a rule, Maya repeated it, and
+    # the model called that a contradiction. Switching the rule off would have been the worst possible outcome.
+    disputable = target.status == "active" and target.trust != "founder" and not weaker(trust, target.trust)
+    if op.action == "contradict" and disputable:
+        store.why(c, "dispute", op.quote[:300])
+        return store.update(c, job.ctx, target.id, status="disputed")
+    return _reconsider(store, c, job.ctx, target)
+
+
+def _add_proof(store: MemoryStore, c: Conn, job: Job, op: Operation, m: MemoryRow) -> None:
+    relation = "contradicts" if op.action == "contradict" else "supports"
+    feedback = job.sources[op.source].feedback
+    store.add_evidence(
+        c, job.ctx, m, relation, op.quote, episode=None if feedback else job.episode_id, feedback=feedback
+    )
 
 
 def _reconsider(store: MemoryStore, c: Conn, ctx: Ctx, m: MemoryRow) -> MemoryRow:
     """Recalculate confidence, and promote a self-learned memory once enough separate episodes agree."""
-    yes, no = store._count_evidence(c, m.id)
-    new = confidence(m.trust, yes, no)
-    # Text from outside or from the agent itself never promotes on repetition alone.
-    promote = m.status == "candidate" and yes >= PROMOTE_AFTER and yes > 2 * no and m.trust in ("company_tool", "teammate")
-    if not promote and abs(new - m.confidence) < 0.01:
-        return m
-    store._why(c, "promote" if promote else "evidence", f"{yes} episodes for, {no} against")
-    return store._update(c, ctx, m.id, confidence=new, **({"status": "active"} if promote else {}))
+    yes, no = store.count_evidence(c, m.id)
+    sure = confidence(m.trust, yes, no)
+    # Text from outside or from the agent itself never gets promoted by repetition alone.
+    if (
+        m.status == "candidate"
+        and m.trust in ("company_tool", "teammate")
+        and yes >= PROMOTE_AFTER
+        and yes > 2 * no
+    ):
+        store.why(c, "promote", f"{yes} episodes for, {no} against")
+        return store.update(c, ctx, m.id, confidence=sure, status="active")
+    if abs(sure - m.confidence) >= 0.01:
+        store.why(c, "evidence", f"{yes} episodes for, {no} against")
+        return store.update(c, ctx, m.id, confidence=sure)
+    return m
