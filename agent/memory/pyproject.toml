@@ -1,0 +1,24 @@
+[project]
+name = "agent-memory"
+version = "0.1.0"
+description = "The memory every agent imports. Design: docs/MEMORY.md"
+requires-python = ">=3.12"
+dependencies = [
+    "langchain>=1.7.0",
+    "openai>=2.0",
+    "pgvector>=0.4",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic>=2.10",
+]
+
+[project.optional-dependencies]
+local = ["fastembed>=0.7"] # free embeddings on this machine
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The files sit directly in agent/memory/ and are imported as `agent_memory`.
+[tool.setuptools]
+packages = ["agent_memory"]
+package-dir = { agent_memory = "." }

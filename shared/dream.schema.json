@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/dream.schema.json",
+  "title": "What a dream may propose (agent/memory/formation.py)",
+  "description": "The model only proposes. A validator checks every operation before anything is saved. Skill proposals are added in Phase 5.",
+  "$defs": {
+    "Operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "source", "quote"],
+      "properties": {
+        "action": { "enum": ["create", "update", "supersede", "support", "contradict"] },
+        "target": { "type": ["string", "null"], "description": "Label of an existing memory, e.g. m2. Required for everything except create." },
+        "kind": { "enum": ["fact", "preference", "lesson", null] },
+        "scope": { "enum": ["agent", "team", "tenant", "user", null] },
+        "content": { "type": ["string", "null"], "maxLength": 2000 },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "importance": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "source": { "type": "string", "description": "Label of the source the quote comes from, e.g. s3." },
+        "quote": { "type": "string", "description": "Exact words copied from that source." }
+      }
+    },
+    "Proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "operations"],
+      "properties": {
+        "summary": { "type": "string" },
+        "operations": { "type": "array", "items": { "$ref": "#/$defs/Operation" } }
+      }
+    }
+  }
+}

@@ -77,3 +77,229 @@ composio:
     gmail: [GMAIL_FETCH_EMAILS, GMAIL_CREATE_EMAIL_DRAFT]
 
 At runtime, composio.create(user_id=founder, toolkits={"enable": [...]}, tools={"gmail": {"enable": [...]}}) builds each agent's session from its config.
+
+9. Instead of giving your LangGraph agent just a vector database for memory, build a continuous learning engine that allows it to remember experiences, reflect on previous executions, learn from mistakes and develop reusable skills.
+
+The agent should have three independent systems:
+- Memory Engine: Remembers what it knows and what it has experienced.
+- Dreaming Engine: Reflects, reorganizes memories and identifies lessons during idle time.
+- Skill Engine: Learns how to perform tasks and creates reusable procedures.
+
+Memory type	Purpose	Example
+Working	Current task context	Current plan and tool results
+Episodic	Previous experiences	A workflow failed because of an API timeout
+Semantic	Established knowledge	Workspace uses GitHub and Supabase
+Procedural	How to perform tasks	Steps to investigate a failed deployment
+Prospective	Future commitments	Recheck an unresolved task
+
+use PostgreSQL with pgvector so structured metadata and semantic search can coexist.
+
+Every long-term memory should follow a structure similar to this:
+{
+  "id": "mem_001",
+  "agent_id": "kaya",
+  "workspace_id": "workspace_01",
+  "type": "episodic",
+  "content": "Deployment failed due to missing environment variables.",
+  "importance": 0.85,
+  "confidence": 0.95,
+  "source_run_ids": ["run_102"],
+  "status": "active",
+  "access_count": 3,
+  "version": 1,
+  "created_at": "...",
+  "last_accessed_at": "..."
+}
+Additionally, store an embedding, timestamps, provenance and an optional reference to any memory this record supersedes.
+
+Intelligent memory retrieval
+Don't inject all memories into the system prompt. Retrieve relevant memories before each task.
+
+Use a hybrid retrieval algorithm that considers:
+Proposed memory ranking formula
+Semantic similarity 45% 
+
+Task and entity relevance 25% 
+
+Importance 20% 
+
+Recency 10%
+Illustrative starting weights. Tune them against actual retrieval quality.
+Filter by workspace, user permissions, agent and memory validity before ranking. Retrieve approximately 5–10 useful memories initially, within a fixed token budget.
+Three levels of dreaming
+Level 1 — Micro Dream
+
+Extract important observations from a single execution. Save lessons, corrections and successful approaches.
+
+
+Level 2 — Consolidation Dream
+
+Analyze multiple sessions, merge duplicate memories, identify contradictions and discover patterns across tasks.
+
+
+Level 3 — Deep Dream
+
+Generate hypotheses, discover new strategies, propose skills and evaluate existing skills against historical executions.
+
+
+
+Use a cheaper LLM for micro dreaming and a more capable reasoning model for deep dreaming.
+Dreaming agent system prompt
+You are the learning and memory consolidation
+engine of an autonomous AI agent.
+
+Analyze past executions, tool results, user
+feedback and existing memories.
+
+Your objectives:
+
+1. Discover useful and reusable knowledge.
+2. Identify successful execution patterns.
+3. Understand causes of previous failures.
+4. Merge redundant memories.
+5. Identify outdated or contradictory facts.
+6. Discover opportunities to create skills.
+7. Improve existing skills using evidence.
+8. Identify knowledge gaps.
+
+Separate verified facts from hypotheses.
+
+Every proposed memory must reference evidence.
+Never invent experiences or outcomes.
+
+Return structured memory operations and skill
+proposals for independent validation.
+
+Do not modify permissions, system policies,
+credentials or approval requirements.
+
+
+The dreaming agent should return structured output rather than directly modifying your database.
+{
+  "memory_operations": [
+    {
+      "action": "create",
+      "type": "procedural",
+      "content": "Check environment configuration when a deployment fails.",
+      "evidence": ["run_102", "run_106"]
+    }
+  ],
+  "skill_proposals": [
+    {
+      "name": "deployment-diagnostics",
+      "reason": "A repeatable workflow was discovered.",
+      "source_runs": ["run_102", "run_106"]
+    }
+  ],
+  "hypotheses": [],
+  "unresolved_questions": []
+}
+
+
+A separate validator decides which updates can be committed.
+
+Self-creating Agent Skills
+This is where your agent becomes particularly interesting.
+
+A tool is an individual capability. A skill is knowledge about how to combine capabilities to achieve a goal.
+Tool	Skill
+Read GitHub issues	Analyze project backlog
+Fetch deployment logs	Diagnose deployment failure
+Search database	Generate business insights
+Read documents	Produce a research report
+Update task	Manage a project sprint
+The agent doesn't necessarily need to create new tools. It can learn to combine existing tools more effectively.
+Skill file structure
+Follow the open Agent Skills specification, so your skills remain portable across compatible agent frameworks. 
+Agent Skills+1
+
+skills/
+├── deployment-diagnostics/
+│   ├── SKILL.md
+│   ├── references/
+│   └── examples/
+│
+├── sprint-planning/
+│   ├── SKILL.md
+│   └── examples/
+│
+└── backlog-analysis/
+    ├── SKILL.md
+    └── references/
+
+
+Example of a skill the agent could generate by itself:
+
+skills/deployment-diagnostics/SKILL.md
+---
+name: deployment-diagnostics
+description: Diagnose failed application deployments
+  using logs, configuration and build information.
+---
+
+# Objective
+
+Identify the root cause of a failed deployment.
+
+## Workflow
+
+1. Retrieve deployment logs.
+2. Identify the first meaningful error.
+3. Check recent code changes.
+4. Check environment configuration.
+5. Compare with previous successful deployments.
+6. Generate a diagnosis.
+7. Recommend a fix.
+8. Request approval before modifying anything.
+
+## Success criteria
+
+- Root cause supported by evidence.
+- Clear remediation recommendation.
+- No unnecessary external modifications.
+
+
+Keep additional metadata such as version, allowed tools, evaluation scores and source executions in your skill registry.
+
+Every dreaming job should have an idempotency key, a processing lease and retry limits. This prevents duplicated learning updates when a worker crashes and restarts.
+How to measure whether your agent is actually learning
+Don't assume that generating more memories or skills means the agent is improving.
+
+Compare four versions of the same agent on unseen tasks:
+- Baseline agent without long-term memory.
+- Agent with memory retrieval.
+- Agent with memory, dreaming and learned skills.
+
+Experience → Reflection → Knowledge → Skill → Evaluation → Better execution.
+
+
+10. Folders: memory code stays outside the tests, so our real agents can import it later.
+
+Folder	What's in it
+agent/memory/	The real memory code: store, search, dreaming, skills
+agent/agents/test/	Only the demo agent, fake tools, persona, benchmark and results
+
+The test agent will import agent/memory/ exactly as the Manager, Researcher and GTM will. That way, we benchmark the same code we ship.
+
+
+11. Established memory benchmarks
+Benchmark	What it evaluates	Priority
+LongMemEval	Long-term recall, memory updates, temporal and cross-session reasoning	Start here
+LoCoMo	Memory across lengthy, multi-session conversations	High
+MemoryAgentBench	Continual learning, accurate retrieval and selective forgetting	High
+LongMemEval-V2	Learning from past agent executions, workflows and environmental failures	Advanced
+LongMemEval contains 500 questions covering five core memory capabilities. LongMemEval-V2 is particularly relevant to your company of AI agents because it tests whether agents can learn from operational experience. 
+proceedings.iclr.cc+1
+
+2. Custom benchmarks you can perform today
+Test 1 — Cross-session recall
+- Session 1: Tell your agent 20 unique facts about a fictional company.
+- Run the Temporal memory workflow.
+- Start a completely new conversation.
+- Ask 20 questions about those facts.
+Metric: Recall accuracy.
+Test 2 — Needle in a haystack
+- Feed your agent 50 conversations containing unrelated information.
+- Hide one important fact inside conversation 12.
+- Ask about that fact using different wording.
+Metric: Retrieval accuracy, Recall@5.

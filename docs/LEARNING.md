@@ -364,3 +364,158 @@ tenants or budgets. Mock tests proved the logic, but one live test against the r
 hour, including a race from its eventually consistent list."
 
 ---
+
+## 2026-12-22 — How to build memory for an AI agent (the concept, step by step)
+Type: concept
+Author: Claude
+
+**Context:** we built the memory layer in `agent/memory/`. This entry explains how agent memory works and how to build one from zero. The next entry has what we measured. Full design: `docs/MEMORY.md`.
+
+### 1. The basic idea
+An LLM remembers nothing between calls. It only knows what is in the prompt. So "memory" is ordinary software around the model: save things somewhere, then put the right few back into the prompt later.
+
+```
+task → RECALL (find useful memories) → add to prompt → agent works
+                                                          │
+next task ← SAVE ← CHECK ← EXTRACT lessons ← RECORD what happened + feedback
+```
+
+Three simple options, and why we did not stop there:
+
+| Option | Good | Bad |
+|---|---|---|
+| Paste all history into the prompt | Very simple, scores well | Grows with every task, and one day it no longer fits |
+| Search over old chats (RAG) | Scales | Finds old text, not lessons. Old and new rules both come back |
+| Extract lessons, then recall them | Small prompt, rules can be updated | Extraction can lose or distort things |
+
+### 2. Kinds of memory
+
+| Kind | Meaning | Example | Where it lives |
+|---|---|---|---|
+| Working memory | The current conversation | Messages in this run | LangGraph state |
+| Episode | What happened. Never edited | "Emailed lead L-2011, Maya edited it" | `episodes` |
+| Fact | Something true | "Our refund window is 45 days" | `memories` |
+| Preference | How a person wants it | "First messages: 60 words or less" | `memories` |
+| Lesson | What to do differently | "Healthcare leads: use phone" | `memories` |
+| Skill | A how-to guide with steps | "How to handle a fintech lead" | Not built yet |
+
+**The most important split: episodes are history, memories are conclusions.** History never changes. Conclusions change often, so they need versions.
+
+### 3. How to build it, in order
+**Step 1: Tables.** Postgres + pgvector is enough. No separate vector database.
+- `episodes` and `feedback`: append-only. The app role has no UPDATE or DELETE rights on them.
+- `memories`: content, kind, scope, trust, status, importance, confidence, version.
+- `memory_versions`: a full copy at every change. A database trigger writes it, so no code can skip it.
+- `memory_evidence`: the exact quote that proves each memory.
+- `memory_embeddings`: separate from `memories`, with the model name, so changing the embedding model is safe.
+
+**Step 2: Decide who can see what.** Every memory has a scope: `agent`, `team`, `user` or `tenant` (whole company).
+- Tenant isolation is enforced by Postgres row-level security (RLS), not by remembering to write `WHERE tenant_id = ...`.
+- The tenant is set inside each transaction, so a pooled connection cannot carry it over to the next customer.
+- The app must not connect as the table owner or a superuser: superusers skip RLS, and so do owners unless it is forced.
+
+**Step 3: Two ways to save.**
+- *Fast path:* the founder says "remember this". The agent calls a `remember` tool and it is active on the next turn.
+- *Background path:* after a task, `form()` reads the episode and feedback and extracts lessons. The user does not wait for it.
+
+**Step 4: The model proposes, the code decides.** The model returns JSON operations: `create`, `update`, `supersede`, `support`, `contradict`. Then:
+1. Plain code checks that the quote really is in the source, the target exists, and nothing touches permissions, approvals, budgets or passwords.
+2. Trust check. Order: founder > company tool > teammate > the agent itself > outside content (web, email). A weaker source cannot change a stronger memory.
+3. A second model call: does the quote support the claim?
+4. Everything is saved in one transaction, or nothing is.
+
+**Step 5: Find the right ones.** Two parts, because search alone is not enough:
+- *Always loaded* (up to 800 tokens): preferences, lessons and company facts. "Sign off with Cheers, Arjun" never looks similar to "handle this new lead", so search would miss it.
+- *Searched* (up to 8, 1,200 tokens): the top 30 by meaning (embeddings), the top 30 by keyword (Postgres full-text) and entity-name matches. Then drop the unrelated ones, then rank:
+
+```
+score = 0.45 × meaning + 0.25 × keyword/entity match + 0.20 × importance + 0.10 × recency
+```
+These weights are starting guesses, not tuned. Relevance is checked *before* scoring, so an important but unrelated memory cannot win on points.
+
+**Step 6: Handle change.** A new rule *supersedes* the old one: the old memory stays in the table but is no longer used. States: `candidate → active → disputed / superseded / archived`. Rollback copies an old version forward as a new version, so history is never rewritten.
+
+**Step 7: Make it safe to repeat.** Background jobs retry and crash. Every write has an idempotency key, so running the same job four times at once still saves one memory (tested).
+
+**Step 8: Plug it into the agent.** `MemoryMiddleware` hooks into LangGraph: `before_agent` recalls, `wrap_model_call` adds the text after the fixed prompt (so prompt caching still works for the fixed part), and the agent gets two tools, `memory_search` and `remember`.
+
+**Step 9: Test it against "paste everything".** That is the baseline to beat, not "no memory".
+
+### 4. Dreaming and skills
+**Dreaming** is a background job that looks back over past work, like sleep.
+
+| Level | When | Does | Status |
+|---|---|---|---|
+| Micro | After each task | Extracts lessons from one episode | Built (`form()`) |
+| Consolidation | Nightly | Merges duplicates, resolves conflicts, promotes repeated lessons | Not built |
+| Deep | Weekly | Finds patterns over many tasks, proposes skills | Not built |
+
+**Skills** are how-to files (`SKILL.md`). A memory is one sentence that is always true. A skill is a procedure, loaded only when that kind of task comes up. Plan: propose one after 3 similar successes, test it on unseen tasks with and without the skill, and let the founder approve it.
+
+### 5. Security
+Memory makes prompt injection worse: a bad instruction on one web page could stay forever and affect every later task. Our rules:
+- Outside content can only become a `candidate` fact, which agents never see in recall. It can never become a preference or lesson. The database enforces this second part too, with a CHECK.
+- Saying the same thing many times does not promote it if it comes from outside or from the agent itself.
+- Memory never grants permissions. Approvals stay in `server/policy`.
+
+**Interview line:** "Agent memory is not a vector database, it is a write pipeline. The hard part is deciding what may become a memory, who said it and what happens when it changes; retrieval is the easier half."
+
+---
+
+## 2026-12-22 — We built the memory layer: 0% → 80% on unseen tasks, but pasting the full history still scored 95%
+Type: experiment
+Author: Claude
+
+**Context:** does an agent with our memory really improve from feedback, and does it beat simpler options?
+
+**What we made:**
+
+| Part | Where |
+|---|---|
+| Database tables, RLS, version triggers | `db/0001_core.sql`, `db/0002_memory.sql` |
+| Memory code (store, search, learning, LangGraph plug-in) | `agent/memory/` |
+| Fake company, hidden rules, code checkers | `agent/agents/test/memory_world.py` |
+| Benchmark, live demo, tests | `memory_bench.py`, `memory_demo.py`, `test_memory.py` (same folder) |
+
+**Setup:** Windows laptop, local Postgres 18 + pgvector in Docker. Agent: LangGraph `create_agent`, `gpt-6-luna`, reasoning off, `text-embedding-3-small`. Arjun, a sales agent, gets leads from Maya, a made-up founder with 8 hidden rules (for example "healthcare only by phone"). It learns only from Maya's corrections. 24 learning leads, then 20 new leads with memory frozen. One rule changed after lead 15 (minimum company size 20 → 50). Checkers are plain code, no AI judge. **1 seed, n = 20 leads: a small check, not a published benchmark.**
+
+**Observation:**
+
+| Setup | Leads fully right | Repeated mistakes while learning | Input tokens per task | Est. cost per task |
+|---|---|---|---|---|
+| No memory | 0% | 58.0% | 1,442 | $0.00025 |
+| **Our memory** | **80%** | **8.5%** | **2,994** | $0.00032 |
+| All past work pasted in | 95% | 18.4% | 9,944 | $0.00022 |
+| Told every rule (ceiling) | 100% | not measured | 1,632 | $0.00022 |
+
+- Our memory vs no memory: +80 points, 95% interval +60 to +95. This is a clear effect.
+- Our memory vs pasting everything: 80% vs 95%. We did not beat it. With 20 leads and one seed the gap is not proven either.
+- We used about 70% fewer input tokens than pasting, but it was **not cheaper per task here**: 9,288 of its 9,944 tokens were cached at a discount. Our prompt changes per task, so less of it is cached. Costs use estimated prices, and exclude about $0.002 in total for our learning calls.
+- The rule change worked: "under 20" was replaced by "under 50", and 100% of contact-or-drop decisions were right afterwards.
+- Memory quiz: preferences 3/3, what worked 2/2, changed rule 1/1, saying "I don't know" 3/3, **past events 0/3**.
+- Search smoke test, 10 easy questions: right memory ranked first for 10/10 with OpenAI embeddings. The free local model (`bge-small-en-v1.5`) had 8/10 first and 9/10 in the top 8.
+- Tests: 20 memory tests and 56 database isolation tests pass.
+
+**What broke, and why:**
+
+| Problem | Root cause | Fix |
+|---|---|---|
+| Correct lessons were thrown away | The checking model refused any rewording | Clearer prompt. If it still refuses, keep the founder's exact words |
+| A true rule was switched off | Maya *repeated* a rule the agent broke, and the model called that a contradiction | A founder's rule stays active until it is replaced. Tested offline only |
+| Useless memory saved: "Kavya Mehta never saw your message" | Side effect of the first fix | Not fixed. Nightly dreaming should clean these up |
+| Lesson too narrow | Learned "Germany: 5 days", so 2 of 3 Brazil leads got 7 days. The rule was "everywhere except India" | Not fixed |
+| Rule followed badly | The memory said "discuss price on the call", so the agent wrote "we can cover pricing on a call", which broke "never mention price" | Not fixed. How a memory is worded changes behaviour |
+| Past events 0/3 | We store episodes but search only looks at memories | Not fixed. First thing to build next |
+| Some Groq runs crashed | `gpt-oss-120b` called a tool named `json` that does not exist | Retries helped but were not enough. `gpt-6-luna` had no crashes |
+
+**What we take from it:**
+1. Always compare with "paste everything". Against "no memory" alone, we would have thought we were done.
+2. Memory pays off when the history gets too long to paste. 24 tasks is too short to show that, so a fair test needs hundreds.
+3. Small live runs found bugs that offline tests did not. Both serious ones appeared within the first few corrected leads.
+4. Fewer tokens is not the same as cheaper, once prompt caching is counted.
+
+**Next:** search over past episodes, better generalising, then a longer run with 3 seeds.
+
+**Interview line:** "I built a memory layer that took an agent from 0% to 80% on unseen tasks by learning only from feedback, with repeated mistakes down from 58% to 8.5%. In that small test, pasting the full history still scored 95%, so I know exactly what to fix: we store past events but do not search them yet."
+
+---

@@ -30,7 +30,7 @@ In:
 5. Hand-offs between agents with loop guards.
 6. Approvals ("Needs you" bubble + web push), hash-chained audit log.
 7. Voice: VAD, push-to-talk and name invocation, per-agent TTS, pre-rendered morning standup.
-8. Memory: working, episodic, semantic, procedural; scopes user / agent / room / company; nightly reflect.
+8. Memory (§5.6): episodes, versioned memories (facts, preferences, lessons) and learned skills; scopes agent / team / tenant / user; background formation and nightly dreaming.
 9. 2D team view fallback.
 
 Out (until evidence says otherwise): multiple rooms per tenant, Kubernetes, own Firecracker fleet, ClickHouse, knowledge graph, live two-way voice with LiveKit, custom voice cloning, mobile native app.
@@ -68,7 +68,8 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | `client/` | TypeScript | Office UI (3D + 2D), agent creator, inspector, mic + VAD |
 | `server/` | Rust | `gateway` (auth, WS, rate limits), `policy` (Cedar, approvals, secrets, egress), `sandbox` (tenant-aware controller over E2B) |
 | `agent/agents/` | Python | One agent runtime: LangGraph agent loop run by Temporal workflows + activities; role configs, skills, Composio tools |
-| `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup render, usage rollup |
+| `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (§5.6) |
+| `infra/workers/` | Python | Temporal workers for background and scheduled jobs: memory formation, reflect (dreaming), standup render, usage rollup |
 | `agent/voice/` | Python | STT, name invocation, TTS, standup audio |
 | `shared/` | JSON Schema | Contracts → generated Rust / Python / TS types |
 | `db/` | SQL | Migrations, RLS policies |
@@ -87,7 +88,7 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | Agent runtime | Python, **LangGraph** (`create_agent` + middleware: call limits, approvals via `interrupt()`, summarization) for the agent loop; Composio MCP tools. Pydantic models at boundaries | More workers (autoscale on queue depth) |
 | Durable execution | **Temporal Cloud** (managed); Python workers on ECS Fargate | Same, more namespaces/workers |
 | Live events | Valkey streams behind an `EventBus` trait | NATS JetStream cluster on ECS/EC2 |
-| Database | Amazon RDS Postgres 18 + pgvector, RDS Proxy | Aurora Postgres + read replicas, then shard by tenant |
+| Database | Postgres 18 + pgvector: local Docker for dev and tests, Neon for the hosted demo, Amazon RDS + RDS Proxy once the backend runs on AWS | Aurora Postgres + read replicas, then shard by tenant |
 | Cache / presence / budgets | Amazon ElastiCache for Valkey | Valkey cluster mode |
 | Files | Amazon S3 (+ CloudFront for downloads) | Same |
 | Compute | ECS Fargate, one service per folder | EKS + KEDA only if > ~6 services or need queue autoscaling |
@@ -149,7 +150,7 @@ From `docs/langcain_persistent_agent.md` (LangChain, "Building persistent agents
 | Event-driven | Composio triggers (new email, new CRM lead) + developer schedules |
 | Highly available | Manager = orchestrator, specialists = background workers; `interactive` task queue |
 | Proactive | Heartbeat every ~30 min (read board, act or stay quiet) + a tool to schedule its own next check-in (durable Temporal timer) |
-| Improves over time | Memory from seed knowledge, feedback (founder edits), outcomes (replies, results), discovery; nightly "dreaming" reflect job |
+| Improves over time | Memory from seed knowledge, feedback (founder edits), outcomes (replies, results), discovery; formed in the background after each episode, consolidated by nightly "dreaming" (§5.6) |
 | Harness / context | Summarization near the context limit, large tool outputs offloaded to files, skills and tools disclosed only when needed |
 | Queues and steering | `interactive` vs `background` task queues; mid-run messages via Signals/Updates with an interrupt / queue / merge rule (never kill a half-done send) |
 | Durable execution | One Temporal workflow per agent, Continue-As-New, capped retries |
@@ -196,14 +197,27 @@ Wake-ups: user message (interactive queue, highest priority), Composio trigger, 
 Kinds: `request`, `handoff`, `reply`, `question`, `escalate`. Each carries `goal_id`, `correlation_id`, contract (inputs, acceptance criteria, deadline, budget), `hop`, `idempotency_key`. Guards: max 8 hops, cycle detection, per-pair rate limit, receiver may reject.
 
 ### 5.6 Memory
-Layers: working (workflow state), episodic (events), semantic (facts with source + validity window, pgvector), procedural (playbooks). Learns from four signals: seed knowledge, founder feedback (a draft edit is diffed and the style note saved), outcomes (replies, results tied back to the work), discovery. Scopes: **user, agent, room, company**. Retrieval: keyword + vector + recency + importance, always filtered by tenant and scope first. Nightly reflect merges, closes stale facts (`valid_to`), writes playbooks.
+Full design, tables, benchmark and phases: **`docs/MEMORY.md`**. Postgres stores the knowledge, Temporal runs the learning jobs, LangGraph does the reasoning.
+
+- **Kinds:** working (workflow and thread state), episodic (what happened), facts / preferences / lessons (what was learned), skills (tested procedures), prospective (cards + timers).
+- **Episodes are append-only.** Dreaming never edits them. Learned memories are stored separately, and each one points to its evidence. Only an authorised privacy deletion removes history.
+- **Scopes:** `agent`, `team` (= room), `tenant`, `user`, stored as `scope_type` + `scope_id`. Scope follows who needs the memory. Lessons and skills default to the agent that learned them.
+- **Versioned:** every change writes `memory_versions` and can be rolled back. States: `candidate`, `active`, `disputed`, `superseded`, `archived`.
+- **Learns from** seed knowledge, founder feedback (draft edits are diffed), outcomes (replies, results) and discovery. Self-reflection alone never activates a memory.
+- **Writing:** direct corrections and "remember this" save immediately. Everything else forms in a Temporal workflow after a card or conversation ends, so the user never waits.
+- **Dreaming:** micro (per episode), consolidation (nightly), deep (weekly, proposes skills). It only proposes; a validator commits.
+- **Skills:** tested on unseen tasks, then approved by the founder. They can never add tools or skip approvals.
+- **Retrieval:** filter by tenant, scope and validity first, then rank by meaning, task/entity match, importance and recency, within a token budget.
+- **Isolation:** RLS on reads and writes, tenant set per transaction from the authenticated context, app role that cannot bypass RLS.
 
 ### 5.7 Permissions and audit
 Risk classes: read (run + log), reversible write (run + log + standup), external/irreversible (approval). Approval stores a payload hash; the agent cannot send something different from what was approved. Audit log is hash-chained.
 
 ## 6. Data model (summary)
 
-Every table has `tenant_id` with Postgres RLS. Tables: `tenants`, `users`, `rooms`, `agents` (+ `voice_provider`, `voice_id`, `appearance` JSONB, `skills[]`), `agent_permissions`, `goals`, `cards` (whiteboard: owner, status, depends_on, claimed_by, claim lease), `plan_steps`, `messages`, `approvals`, `artifacts`, `memories`, `events` (partitioned by day), `usage`, `audit_log`. Fast-changing agent state lives in the agent's Temporal workflow; Postgres holds the browsable record.
+Every table has `tenant_id` with Postgres RLS. Tables: `tenants`, `users`, `rooms`, `agents` (+ `voice_provider`, `voice_id`, `appearance` JSONB, `skills[]`), `agent_permissions`, `goals`, `cards` (whiteboard: owner, status, depends_on, claimed_by, claim lease), `plan_steps`, `messages`, `approvals`, `artifacts`, `events` (partitioned by day), `usage`, `audit_log`. Fast-changing agent state lives in the agent's Temporal workflow; Postgres holds the browsable record.
+
+Memory tables (details in `docs/MEMORY.md` §4): `episodes`, `episode_summaries`, `feedback`, `memories`, `memory_versions`, `memory_evidence`, `memory_embeddings`, `memory_uses`, `dream_runs`; later `skills`, `skill_versions`, `skill_evals`.
 
 ## 7. 3D office performance budget
 
@@ -276,11 +290,11 @@ Test agent done (2026-12-20/21): LangGraph ReAct agent driving its own E2B compu
 - **M1 Durable:** Manager as a Temporal workflow (LangGraph loop in activities), whiteboard in Postgres, chat. Demo: kill the worker mid-task; it resumes with no duplicate cards or emails.
 - **M2 Always-on:** heartbeat, self-scheduling, one real Composio trigger (new CRM lead). Demo: a lead arrives at 3 AM, the Manager wakes, adds a card, hands it to GTM.
 - **M3 Team:** Researcher and GTM pull cards in the background; Manager stays reachable. Demo: steer the Manager mid-task and get an instant answer.
-- **M4 Learns:** founder edits become memory, nightly reflect, scored task set. Demo: one edit changes the next draft; score before vs after.
+- **M4 Learns:** connect `agent/memory/` to the real agents (`docs/MEMORY.md` Phase 6; its Phases 0–5 are built and benchmarked separately and do not wait for M1–M3). Demo: one edit changes the next draft; score before vs after.
 - Approvals and Langfuse traces run through all four. Output: 2-min video (goal → sleep → standup → approve), architecture diagram, LEARNING entries with numbers.
 
 ### Phase 3b — The spine pieces M1 needs
-1. `db/0001_init.sql`: tenants, users, agents (with `voice_id`, `appearance`, `role_config`), goals, cards, events, usage; RLS on all.
+1. Done (2026-12-22): `db/0001_core.sql` (tenants, users, rooms, agents) and `db/0002_memory.sql` (§5.6), RLS on all. Next migration: goals, cards, events, usage.
 2. `server/gateway` (Rust): JWT check (Clerk), `/health`, one WebSocket per office streaming events; local Postgres + Valkey via `infra/docker-compose.yml`.
 3. Temporal Cloud namespace; `agent/agents`: one agent workflow per `agent_id` with a signal mailbox; a goal → plan → one LLM step → report to S3 as an activity.
 4. Events from the workflow → Valkey stream → gateway → browser (plain 2D list, no 3D yet).
@@ -291,5 +305,5 @@ Test agent done (2026-12-20/21): LangGraph ReAct agent driving its own E2B compu
 4. **Real work:** E2B sandbox, Composio Gmail drafts, policy proxy + approvals. Gate: 10 outreach drafts overnight, nothing sent without a tap.
 5. **Company:** agent creator (voice picker from the Phase 2 catalogue), roles, hand-offs with loop guards, deadlines + early warning, budgets. Gate: a two-agent hand-off meets its deadline.
 6. **Office:** Blender → glb → R3F room within §7 budget, characters bound to agent state, inspector + noVNC, "Needs you", 2D view. Gate: 60 fps on an integrated-GPU laptop.
-7. **Standup + memory:** pre-rendered standup, nightly reflect (Temporal Schedules in `infra/workers`), web push. Gate: standup plays at 8 AM with no wait.
+7. **Standup + memory controls:** pre-rendered standup with "what I learned", memory view / edit / undo / forget, web push. Gate: standup plays at 8 AM with no wait.
 8. **After launch:** AWS Terraform hardening, load tests, Stripe credits, more rooms, NATS, own sandbox fleet when numbers say so.

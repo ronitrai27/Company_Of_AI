@@ -1,0 +1,24 @@
+# Local stack. Start: docker compose -f infra/docker-compose.yml up -d --wait
+# Stop (keeps data): docker compose -f infra/docker-compose.yml stop
+name: ai-company
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    container_name: ai-company-db
+    environment:
+      POSTGRES_DB: ai_company
+      POSTGRES_PASSWORD: localdev # local only; the port is bound to this machine
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pg:/var/lib/postgresql # Postgres 18 images keep data in a versioned subfolder here
+    healthcheck:
+      # -h forces TCP: the first-boot init server listens on the socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ai_company"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pg:
+    name: ai-company-pg

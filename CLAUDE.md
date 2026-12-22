@@ -20,6 +20,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
 | `agent/agents/` | Python | One agent runtime: LangGraph loop inside Temporal (one long-lived workflow per agent), role configs, skills; `test/` = sandbox + browser experiments |
+| `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
 | `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
@@ -63,6 +64,10 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Not set up yet. Fill this in as each part is scaffolded (local stack: `docker compose -f infra/docker-compose.yml up`).
+- Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
+- Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL` and `APP_DATABASE_URL`, see `.env.example`).
+- Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.
+- Memory tests (free, no LLM): `cd agent/agents/test; uv run pytest test_memory.py`. Watch an agent learn with a real model: `uv run memory_demo.py` (about 40 Groq calls, `--quick` about 20). How to use the memory: `agent/memory/README.md`.
 - Sandbox controller tests (Windows has no MSVC linker here, so build in Docker):
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
