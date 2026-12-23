@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Aikya">
+<defs><clipPath id="m-c">
+<circle cx="331" cy="126.1" r="86"/><circle cx="406" cy="256" r="86"/><circle cx="331" cy="385.9" r="86"/><circle cx="181" cy="385.9" r="86"/><circle cx="106" cy="256" r="86"/><circle cx="181" cy="126.1" r="86"/><circle cx="256" cy="256" r="130"/>
+</clipPath>
+<radialGradient id="m-0" gradientUnits="userSpaceOnUse" cx="331" cy="126.1" r="215"><stop offset="0.36" stop-color="#2f7dff"/><stop offset="1" stop-color="#2f7dff" stop-opacity="0"/></radialGradient>
+<radialGradient id="m-1" gradientUnits="userSpaceOnUse" cx="406" cy="256" r="215"><stop offset="0.36" stop-color="#7a3dff"/><stop offset="1" stop-color="#7a3dff" stop-opacity="0"/></radialGradient>
+<radialGradient id="m-2" gradientUnits="userSpaceOnUse" cx="331" cy="385.9" r="215"><stop offset="0.36" stop-color="#ff1fc7"/><stop offset="1" stop-color="#ff1fc7" stop-opacity="0"/></radialGradient>
+<radialGradient id="m-3" gradientUnits="userSpaceOnUse" cx="181" cy="385.9" r="215"><stop offset="0.36" stop-color="#ff7426"/><stop offset="1" stop-color="#ff7426" stop-opacity="0"/></radialGradient>
+<radialGradient id="m-4" gradientUnits="userSpaceOnUse" cx="106" cy="256" r="215"><stop offset="0.36" stop-color="#f3a6b4"/><stop offset="1" stop-color="#f3a6b4" stop-opacity="0"/></radialGradient>
+<radialGradient id="m-5" gradientUnits="userSpaceOnUse" cx="181" cy="126.1" r="215"><stop offset="0.36" stop-color="#7fb0ff"/><stop offset="1" stop-color="#7fb0ff" stop-opacity="0"/></radialGradient></defs>
+<g clip-path="url(#m-c)">
+<path fill="#a866f0" d="M0 0h512v512H0z"/>
+<path fill="url(#m-0)" d="M0 0h512v512H0z"/>
+<path fill="url(#m-1)" d="M0 0h512v512H0z"/>
+<path fill="url(#m-2)" d="M0 0h512v512H0z"/>
+<path fill="url(#m-3)" d="M0 0h512v512H0z"/>
+<path fill="url(#m-4)" d="M0 0h512v512H0z"/>
+<path fill="url(#m-5)" d="M0 0h512v512H0z"/>
+</g>
+<path fill="#fff" d="M175 328Q166 328 169.39 319.66L230.21 170.34Q233.6 162 242.6 162L269.4 162Q278.4 162 281.79 170.34L342.61 319.66Q346 328 337 328L311 328Q302 328 298.65 319.65L259.35 221.71Q256 213.36 252.65 221.71L213.35 319.65Q210 328 201 328Z"/>
+</svg>

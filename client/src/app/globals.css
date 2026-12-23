@@ -24,3 +24,49 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* The Aikya mark: starts as one colour, turns once while the other petals' colours bloom in,
+   then keeps a very slow breath. Markup: src/modules/brand/AikyaMark.tsx */
+@media (prefers-reduced-motion: no-preference) {
+  .aikya-turn,
+  .aikya-breath {
+    transform-box: view-box;
+    transform-origin: center;
+  }
+  .aikya-turn {
+    animation: aikya-turn 1.9s cubic-bezier(0.4, 0.1, 0.2, 1) both;
+  }
+  .aikya-breath {
+    animation: aikya-breath 5s ease-in-out 1.9s infinite;
+  }
+  .aikya-petal {
+    animation: aikya-bloom 0.6s ease-out calc(0.4s + var(--i) * 0.11s) backwards;
+  }
+  .aikya-single {
+    animation: aikya-bloom 0.6s ease-in 0.8s reverse both;
+  }
+}
+
+@keyframes aikya-turn {
+  from {
+    transform: rotate(0deg) scale(0.82);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes aikya-breath {
+  50% {
+    transform: scale(1.05) rotate(6deg);
+  }
+}
+
+@keyframes aikya-bloom {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

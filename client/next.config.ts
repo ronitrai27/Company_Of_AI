@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // 90 is for the auth page's sunset: soft skies show bands at the default 75
+  images: { qualities: [75, 90] },
   experimental: {
     agentFeedback: true,
   },
