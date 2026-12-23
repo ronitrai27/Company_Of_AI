@@ -519,3 +519,81 @@ Author: Claude
 **Interview line:** "I built a memory layer that took an agent from 0% to 80% on unseen tasks by learning only from feedback, with repeated mistakes down from 58% to 8.5%. In that small test, pasting the full history still scored 95%, and the test showed me a real gap: we stored past events but did not search them. Adding that took past-event questions from 0/3 to 3/3."
 
 ---
+
+## 2026-12-23 — Voice part 1, the ears: you speak, and your words appear live (LiveKit + Silero VAD + Sarvam)
+Type: experiment, concept
+Author: Claude
+
+**Context:** before an agent can talk back, it must hear well: know when you start, show your words as you speak, and know when you stop. We built only this part, in `agent/voice/tests/preview/`.
+
+**How your voice becomes text:**
+
+```
+your mic → browser cleans the sound → LiveKit → our Python engine → Silero VAD: is this speech?
+                                                                        yes ↓
+page shows the words ← LiveKit ← our Python engine ← partial text ← Sarvam speech-to-text
+```
+
+**What is LiveKit, and why use it?**
+- It is an open source server that carries live audio between the browser and our code. It uses WebRTC, the technology behind browser video calls.
+- **It suits live sound:** WebRTC normally uses UDP, so one lost packet doesn't hold up the rest. A plain WebSocket uses TCP, where later sound waits for the lost piece.
+- **It saves us work:** it handles connecting, encryption, reconnecting and sending sound both ways. The browser's echo cancellation also works with it.
+- **It is free:** we run it ourselves, with no account. Our server makes its own key each time it starts.
+- LiveKit only moves sound. It does not understand speech.
+
+**What is Silero VAD, and how do we use it?**
+- VAD means voice activity detection. Silero is a small, free, ready-made model (1.3 MB) that runs on a normal CPU.
+- It gives every 32 ms of sound a score from 0 to 1 for "is this speech?". Our rules turn scores into decisions:
+
+| What it hears | What we do |
+|---|---|
+| Score of 0.5 or more for about 100 ms | You started talking. We also send the 320 ms before it, so the first word isn't cut |
+| About 190 ms of quiet | Ask Sarvam for the final text early |
+| You speak again | Same turn: join both parts |
+| 600 ms of quiet | Turn over |
+| 1000 ms of quiet | Turn over even if the last word was "and" or "ਤੇ" |
+
+**Why it feels so fast:** nothing waits for you to finish.
+1. Sound goes out in tiny pieces while you are still speaking.
+2. The connection to Sarvam opens at the start of the call and stays open.
+3. Sarvam sends **partial text**, its best guess so far, and we show it at once. In one browser run, new words came every 0.3 to 0.6 s.
+4. The final text then replaces the guess. That is why "Mira" can change to "Meera" at the end.
+
+**Why a sound without words does nothing:** there are two filters.
+1. **Silero:** steady noise doesn't score as speech, so nothing is sent to Sarvam and it costs nothing.
+2. **Words:** if a sound does pass as speech but Sarvam finds no words, we drop the turn. The page says "Heard a sound, but no words", and later the agent won't reply to it.
+
+**Setup:** Windows laptop, local LiveKit 1.14.1, home wifi, Sarvam `saaras:v4`, language on auto. Recorded text-to-speech clips in Punjabi, Hindi, Hinglish and English, 5 cases × 3 runs. A small check, not a benchmark.
+
+**Observation:**
+
+| Check | Result |
+|---|---|
+| Cases correct | 14 of 15 |
+| Last speech → final text | 316–477 ms, median 341 (10 turns). About 190 ms of this is our own wait |
+| Last speech → turn over | 599–612 ms (our 600 ms rule) |
+| 4 s of steady noise | Never triggered, 3 of 3 runs |
+
+ROX also tried it live with a real mic, and it worked.
+
+**What broke, and why:**
+
+| Problem | Root cause | Fix |
+|---|---|---|
+| "Could not establish pc connection" in the browser | We told LiveKit to use `127.0.0.1` for audio, and the browser couldn't connect that way. Our Python test still passed | Let LiveKit use the network card's address. Fixed |
+| "Mira, … kal subah" came back in English letters | The pause cut off "Mira", which alone sounds English, and the rest followed that guess | After a pause, send the whole turn again. Fixed, but uses more audio: 7.5 s sent for a 3.7 s sentence |
+| "Haanji, ki haal chaal?" written in English letters | Too short for auto language detection | Not fixed. Choosing Punjabi gives Gurmukhi, but then English words come out in Gurmukhi too |
+| One sentence split into two (1 of 15) | The pause was right at our 600 ms limit | Not fixed. Part 2 adds a check for "has this person finished?" |
+
+**Not tested yet:** whether the agent's own voice from laptop speakers triggers it.
+
+**What we take from it:**
+1. Speed came mostly from doing things at the same time, not from one fast model.
+2. VAD knows *if* you are speaking, not *whether you have finished*. Those are two different problems.
+3. Test in a real browser. Our script passed while the browser failed.
+
+**Next:** part 2, the agent talks back.
+
+**Interview line:** "I built the listening half of a real-time voice agent: browser audio over self-hosted LiveKit, Silero VAD on the server, and streaming speech-to-text for Punjabi, Hindi and English. Words appear while you speak, and in a small test the final text came a median 341 ms after the last speech. Silence and noise are filtered before they cost anything, and a pause mid-sentence usually stays one turn."
+
+---

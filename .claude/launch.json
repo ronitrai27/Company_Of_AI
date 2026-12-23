@@ -6,6 +6,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--dir", "client", "dev"],
       "port": 3000
+    },
+    {
+      "name": "voice-preview",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--directory", "agent/voice/tests", "--env-file", "../../../.env", "python", "preview/server.py"],
+      "port": 8090
     }
   ]
 }

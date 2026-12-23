@@ -1,6 +1,6 @@
 # Voice Pipeline: plan
 
-Status: **plan, waiting for ROX's OK. Nothing is built yet** except one probe script. Written 2026-12-23.
+Status: **M1 to M4 have a first working version** in `agent/voice/tests/preview/` (2026-12-23). Their targets are not signed off: that needs a real person on a real mic (see §9).
 Goal: open a page, talk in Punjabi, Hindi, English or another Indian language, and have an agent answer in under about a second, stop when you interrupt it, and never leave you in silence while it works. The tools are fake; everything else is real, so the engine can move into `agent/voice/` later.
 
 Numbers are marked **M** (measured by us), **V** (claimed by the vendor) or **E** (estimate).
@@ -77,11 +77,11 @@ The LLM starts at the 180 ms pause, before we know you have finished.
 | Engine | **Our own, grown from v2** | We keep speculative start and control fillers and tools | LiveKit Agents and Pipecat: good, but LiveKit's turn model has no Punjabi and its Sarvam TTS page doesn't list `v4-flash` |
 | VAD | **Silero, on the server** | One clock for all decisions, and tests can replay audio files. Costs server CPU, so re-check before scaling | Browser Silero (current SPECS choice) |
 | STT | **Sarvam `saaras:v4` realtime, manual turn control** | Live text, 23 languages plus auto | Groq Whisper: no streaming, slow spikes |
-| LLM | **`sarvam-105b-conversations`** to start, swappable | Fastest measured, ₹10 / ₹25 per 1M tokens (V) | `gpt-6-luna`: 50 requests/day on our account. Claude Haiku 5.5 (SPECS choice) is the comparison in M2 |
+| LLM | **`sarvam-105b-conversations`** for the main agent, **Groq `gpt-oss-120b`** for the background sub-agent (falls back to `gpt-oss-20b`, then `qwen3.8-27b`) | Fastest measured, ₹10 / ₹25 per 1M tokens (V) | `gpt-6-luna`: 50 requests/day on our account. Claude Haiku 5.5 (SPECS choice) is not compared yet |
 | TTS | **Sarvam `bulbul:v4-flash`** | Already benchmarked | – |
 | Noise | **Browser built-in first** | Free, no added delay. Stacking a second filter can hurt STT | RNNoise only if the noise test in M5 fails. Voice isolation (other people talking) comes later |
 
-**Languages:** STT understands 23. `v4-flash` speaks 10: English, Hindi, Punjabi, Bengali, Gujarati, Kannada, Marathi, Tamil, Telugu and Hinglish. Malayalam and Odia use `bulbul:v3`. For the rest (Urdu, Assamese and others) the agent understands but answers in Hindi or English.
+**Languages:** STT understands 23. Everything is spoken with `v4-flash`: one voice (`simran_hi_conversation`) for all Indian languages, because Sarvam's own Punjabi and Tamil v4-flash voices are all male, and `simran_en_conversation` for English. Speech to text and back was right in 10 languages (M). No Urdu voice.
 
 ## 4. Turn taking (300 / 1000 ms kept, one early step added)
 
@@ -99,7 +99,7 @@ The LLM starts at the 180 ms pause, before we know you have finished.
   - word list only
 - If the check fails or is slow, commit at 600 ms.
 - **Resume rule (found in the probe):** after a flush we must send `speech_start` again, or Sarvam drops the rest of the sentence.
-- **Language rule (found in the probe):** on auto, short pieces came back in Latin script. Start on auto, lock the language after the first confident final, and switch only when a full sentence is clearly in another language or you pick one in the UI.
+- **Language rule (found in the probe):** on auto, short pieces came back in Latin script. M1 fixed most of this without locking: after a pause, the turn so far is sent again as one piece, so Sarvam hears the whole sentence. Locking makes it write English in Gurmukhi letters, so auto stays the default. Still open: very short Punjabi at the start of a call comes back in Latin script.
 
 ## 5. Interruption
 
@@ -119,7 +119,12 @@ The LLM starts at the 180 ms pause, before we know you have finished.
 
 ## 6. No silence while working
 
-The LLM call that talks to you never waits for a tool. Tools run as background tasks and post events back.
+The LLM call that talks to you never waits for a tool. As built, there are two agents:
+
+- **Main agent** (`talker.py`): a small LangGraph graph that only talks. Its three tools, `start_job`, `update_job` and `cancel_job`, return at once.
+- **Sub-agent** (`assistant.py`): a LangGraph agent on Groq that does the work with the fake tools, one thread per job, up to 3 at a time. `background.py` runs it and reports progress, approvals and the result back to the main agent.
+
+This is LangGraph's async sub-agent pattern. Their packaged version needs their Agent Server, so the preview uses asyncio tasks; the product would use Temporal.
 
 | When | What you hear | Where it comes from |
 |---|---|---|
@@ -138,7 +143,7 @@ Rules:
 - **Fillers don't count as the answer** in our latency numbers. We report "first sound" and "first real answer" separately, as Sierra does.
 - Target: no silence over 3 s in the first 20 s of a task.
 
-### Fake tools (same interface the real ones will use)
+### Fake tools (first plan; `tools.py` has the 8 that were built, 10-45 s each)
 
 | Tool | Takes | Tests |
 |---|---|---|
@@ -166,20 +171,31 @@ Each tool is `run(args, ctx)` with `ctx.progress(...)`, a timeout, cancel and an
 ```
 agent/voice/tests/preview/
   server.py        page, LiveKit token, starts a session (localhost only)
-  engine.py        turn manager, interruption, speech queue
+  engine.py        turn manager: when you started, paused and finished
+  conversation.py  what she says and when: early reply, interruption, fillers, approvals, memory of heard words
+  talker.py        the main agent (Sarvam), always free
+  background.py    runs sub-agent jobs and keeps the status board
   audio.py         LiveKit in/out, Silero VAD
+  setup.py         downloads the LiveKit server and the Silero model
   providers.py     STT, LLM, TTS, turn check: one small class each, swappable
-  tools.py         fake tools, tool runner, filler manager
-  index.html       the test page
+  tools.py         8 fake tools, 10-45 s each (built)
+  assistant.py     the sub-agent (Groq) that does the work
+  index.html       the test page (voice.js = its logic, face.js = the animated face, face.html = the face alone)
   selftest.py      plays recorded clips through the full pipeline, prints the timing table
-  test_engine.py   free tests with fake providers and a fake clock
+  talktest.py      talks to Mira over real WebRTC with recorded voices; results at the bottom
+  test_*.py        free tests: engine, conversation, assistant
   probe_stt_llm.py done
 ```
 `engine.py` never imports LiveKit or Sarvam directly. That is what lets it move to `agent/voice/` unchanged. API keys stay on the server; the browser only gets a short-lived room token.
 
 ## 9. Build order
 
-Each step ends with something you can try.
+Each step ends with something you can try. **M1 to M4 have a first version (2026-12-23)**. Results are at the bottom of `selftest.py` and `talktest.py`. Still open:
+
+- M1: echo on real laptop speakers.
+- M2: 30 turns by a real person. With recorded voices: median 1050 ms over 12 turns on a calm laptop, up to 2.2 s on a busy one. The turn check is the word list only; the other three are not compared.
+- M3: she went quiet after 281 and 301 ms, above the 200 ms target. Only 2 backchannels tried.
+- M4: email approval, changing and cancelling a job work by voice; not yet run with the full 10-45 s waits after the last fixes.
 
 | Step | You can… | Done when |
 |---|---|---|
@@ -204,7 +220,9 @@ Each step ends with something you can try.
 
 **Cost (E):** a 10-minute call with the agent talking half the time is about ₹9 TTS + ₹3–5 STT + ₹1 LLM, so roughly **₹13–15**.
 
-## 11. What changes in SPECS.md if you approve
+## 11. What changes in SPECS.md
+
+Done 2026-12-23: LiveKit in scope and VAD on the server. The STT, reply model and gate changes below wait for M2.
 
 - §2 lists "live two-way voice with LiveKit" as out of scope. It becomes in scope, self-hosted.
 - §3 stack: VAD moves from browser to server; STT becomes Sarvam realtime; spoken replies use the M2 winner instead of assuming Haiku.

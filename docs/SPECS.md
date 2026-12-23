@@ -33,7 +33,7 @@ In:
 8. Memory (§5.6): episodes, versioned memories (facts, preferences, lessons) and learned skills; scopes agent / team / tenant / user; background formation and nightly dreaming.
 9. 2D team view fallback.
 
-Out (until evidence says otherwise): multiple rooms per tenant, Kubernetes, own Firecracker fleet, ClickHouse, knowledge graph, live two-way voice with LiveKit, custom voice cloning, mobile native app.
+Out (until evidence says otherwise): multiple rooms per tenant, Kubernetes, own Firecracker fleet, ClickHouse, knowledge graph, custom voice cloning, mobile native app.
 
 Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals before anything external, durable execution.
 
@@ -95,7 +95,8 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | Agent computers | **E2B only** (no fallback provider for now), custom template `ai-company-agent-desktop` (2 vCPU / 2 GiB, Playwright + Chromium baked in), managed by `server/sandbox`; paused when idle | Bigger E2B plan; own fleet only if numbers say so |
 | Browser in sandbox | Playwright over CDP, noVNC stream | Browserbase for specific sites |
 | Models | Claude Sonnet 5.5 (planning, hard steps), Claude Haiku 5.5 (routine, summaries, memory, spoken replies) | LLM gateway with fallbacks; Amazon Bedrock as second route |
-| VAD | Silero VAD in the browser (ONNX) | Same |
+| Voice transport | LiveKit open source, self-hosted (WebRTC, no LiveKit Cloud account). Decided 2026-12-23, see `docs/Voice_Pipeline.md` | Same, more nodes |
+| VAD | Silero VAD (ONNX) on the server, on the LiveKit mic audio | Same |
 | Speech-to-text | Sarvam (Saarika/streaming) vs faster-whisper, decided by the Phase 1 voice spike | Winner of the spike; browser Web Speech API only as a no-cost fallback |
 | Text-to-speech | **Sarvam `bulbul:v4-flash`, streamed** (₹2 / 1k chars, ~0.4 s first audio); `bulbul:v3` only for Malayalam/Odia. Kokoro tested and dropped for now (too slow on CPU) | Cartesia/ElevenLabs for non-Indian languages or premium voices |
 | Auth | Clerk (Rust verifies JWT) | Amazon Cognito or WorkOS if SSO for teams |
@@ -164,7 +165,7 @@ From `docs/langcain_persistent_agent.md` (LangChain, "Building persistent agents
 - Role template fills defaults: persona prompt, skills, tools, Cedar policy, budget. All editable.
 
 ### 5.2 Voice and name invocation
-Pipeline: mic → Silero VAD (browser) → streaming STT → name detection → route to agent actor → LLM stream → TTS per sentence → playback.
+Pipeline: mic → LiveKit (WebRTC) → Silero VAD (server) → streaming STT → name detection → route to agent actor → LLM stream → TTS per sentence → playback.
 - Name detection: phonetic + fuzzy match against the tenant's agent names ("Meera" → Mira), keyword boosting in STT. No name → the last agent addressed keeps the floor. `@Mira` in text is the fallback.
 - Barge-in: VAD fires while an agent speaks → stop playback, new turn.
 - Latency target: **< 1.2 s from end of speech to first audio** (estimates, to be measured):
@@ -280,7 +281,7 @@ Sarvam REST vs HTTP stream vs WebSocket, `v3` vs `v4-flash`, Kokoro. Result: Sar
 Goal: talk to an agent and hear it reply, with every stage measured.
 1. **LLM time-to-first-token bench:** Haiku 5.5 vs Sonnet 5.5, with and without prompt caching, short voice system prompt. Measure TTFT and time to first full sentence.
 2. **STT bench:** Sarvam streaming STT. Measure time from end of speech to final transcript; accuracy on Indian-English names and Hinglish (30-line test set).
-3. **VAD in the browser:** Silero VAD (ONNX). Tune the end-of-turn silence (300 / 500 / 800 ms); echo cancellation on; barge-in (user speaks → stop playback, cancel LLM + TTS).
+3. **VAD on the server:** Silero VAD (ONNX) on the LiveKit audio. Tune the end-of-turn silence (300 / 500 / 800 ms); echo cancellation on; barge-in (user speaks → stop playback, cancel LLM + TTS).
 4. **Full loop:** mic → VAD → streaming STT → name detection → LLM stream → sentence chunker → TTS stream → playback, sentence N+1 synthesised while N plays. Prefetch the agent's context as soon as its name is heard. Pre-rendered per-agent filler ("Hmm, let me check") if TTFT is slow.
 5. **Voice catalogue:** `voices.json` (provider, id, gender, language, style, sample) for the voice picker.
 - **Gate:** end of speech → first audio < 1.5 s p50 (stretch 1.2 s) over 20+ turns, per-stage table; name routing ≥ 90%; barge-in stops audio < 200 ms. Record a 20-second clip.

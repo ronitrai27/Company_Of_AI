@@ -41,3 +41,6 @@ infra/blender/textures/
 infra/blender/*.blend
 infra/blender/*.blend1
 infra/blender/last_bake.log
+
+# local WebRTC server + VAD model (downloaded by preview/setup.py)
+agent/voice/tests/preview/bin/
