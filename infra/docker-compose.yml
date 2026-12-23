@@ -19,6 +19,31 @@ services:
       timeout: 3s
       retries: 30
 
+  # Rust gateway on http://localhost:8080. Needs the web app running (pnpm dev). Not started by default:
+  #   docker compose -f infra/docker-compose.yml up gateway
+  gateway:
+    image: rust:1-bookworm
+    profiles: [gateway]
+    command: cargo run -p gateway
+    working_dir: /work
+    environment:
+      BETTER_AUTH_URL: http://localhost:3000
+      AUTH_KEYS_URL: http://host.docker.internal:3000/api/auth/jwks # "localhost" in here is the container
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      GATEWAY_BIND: 0.0.0.0:8080
+      CARGO_TARGET_DIR: /work/target-linux
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../server:/work
+      - cargo:/usr/local/cargo/registry
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
+  cargo:
+    name: ai-company-cargo
+    external: true # shared with the test commands in server/README.md; create once: docker volume create ai-company-cargo
   pg:
     name: ai-company-pg

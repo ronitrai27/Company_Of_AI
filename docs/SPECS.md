@@ -99,7 +99,7 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | VAD | Silero VAD (ONNX) on the server, on the LiveKit mic audio | Same |
 | Speech-to-text | Sarvam (Saarika/streaming) vs faster-whisper, decided by the Phase 1 voice spike | Winner of the spike; browser Web Speech API only as a no-cost fallback |
 | Text-to-speech | **Sarvam `bulbul:v4-flash`, streamed** (₹2 / 1k chars, ~0.4 s first audio); `bulbul:v3` only for Malayalam/Odia. Kokoro tested and dropped for now (too slow on CPU) | Cartesia/ElevenLabs for non-Indian languages or premium voices |
-| Auth | Clerk (Rust verifies JWT) | Amazon Cognito or WorkOS if SSO for teams |
+| Auth | **Better Auth** in Next.js: Google, email + password, guests. The Rust gateway only checks its 10-minute token (decided 2026-12-23) | Amazon Cognito or WorkOS if SSO for teams |
 | Connectors | **Composio** (managed OAuth + MCP + triggers) for every tool: Gmail, Calendar, Slack, Notion, GitHub, CRM (HubSpot), Apollo, SEO tools; later Meta Ads, Ashby. We do not build our own MCP servers or API clients for these | Own MCP gateway |
 | Secrets | AWS KMS envelope encryption, per-tenant data key; Secrets Manager for service secrets | Same |
 | Observability | OpenTelemetry → CloudWatch / Grafana, Langfuse (LLM traces), Sentry | Self-hosted Grafana stack |
@@ -296,7 +296,7 @@ Test agent done (2026-12-20/21): LangGraph ReAct agent driving its own E2B compu
 
 ### Phase 3b — The spine pieces M1 needs
 1. Done (2026-12-22): `db/0001_core.sql` (tenants, users, rooms, agents) and `db/0002_memory.sql` (§5.6), RLS on all. Next migration: goals, cards, events, usage.
-2. `server/gateway` (Rust): JWT check (Clerk), `/health`, one WebSocket per office streaming events; local Postgres + Valkey via `infra/docker-compose.yml`.
+2. `server/gateway` (Rust): JWT check (Better Auth) and `/health` done 2026-12-23; next: one WebSocket per office streaming events; local Postgres + Valkey via `infra/docker-compose.yml`.
 3. Temporal Cloud namespace; `agent/agents`: one agent workflow per `agent_id` with a signal mailbox; a goal → plan → one LLM step → report to S3 as an activity.
 4. Events from the workflow → Valkey stream → gateway → browser (plain 2D list, no 3D yet).
 5. Connect Phase 2 voice: the voice front answers instantly; real work is handed to the agent's workflow, which reports back by voice when done.

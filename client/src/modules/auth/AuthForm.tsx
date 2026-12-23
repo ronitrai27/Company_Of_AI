@@ -1,7 +1,17 @@
 "use client";
 
-import { type ComponentProps, type FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  type ComponentProps,
+  type FormEvent,
+  useEffect,
+  useState,
+  useTransition,
+} from "react";
+import { toast } from "sonner";
 import { AikyaLogo } from "@/modules/brand/AikyaMark";
+import { authClient } from "./client";
+import { AUTH_TOAST, callbackUrl, errorMessage } from "./flow";
 import { GoogleIcon, GuestIcon } from "./icons";
 
 type Mode = "signup" | "login";
@@ -28,14 +38,76 @@ const COPY = {
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-[#ffab84]";
 
-/** UI only for now: nothing is sent anywhere until Better Auth is wired in. */
-export default function AuthForm() {
+/** Every way in ends at /auth/callback, which shows the success toast and opens the office. */
+export default function AuthForm({ error }: { error?: string }) {
+  const router = useRouter();
+  const [busy, startTransition] = useTransition();
   const [mode, setMode] = useState<Mode>("signup");
   const copy = COPY[mode];
   const signingUp = mode === "signup";
 
-  function submit(event: FormEvent) {
+  // Google sends people back here with ?error=... when something goes wrong
+  useEffect(() => {
+    if (error) toast.error(errorMessage(error), { id: AUTH_TOAST });
+  }, [error]);
+
+  /** Shows the loading toast, runs one auth call, then moves on or shows what went wrong. */
+  function run(
+    loading: string,
+    call: () => Promise<{ error: { code?: string } | null }>,
+    next?: string,
+  ) {
+    startTransition(async () => {
+      toast.loading(loading, { id: AUTH_TOAST });
+      const result = await call().catch(() => ({ error: { code: "OFFLINE" } }));
+      if (result.error) {
+        toast.error(errorMessage(result.error.code), { id: AUTH_TOAST });
+      } else if (next) {
+        router.push(next);
+      }
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get("email"));
+    const password = String(data.get("password"));
+
+    if (signingUp) {
+      const name = email.split("@")[0];
+      run(
+        "Creating your account…",
+        () => authClient.signUp.email({ email, password, name }),
+        callbackUrl("signup"),
+      );
+    } else {
+      run(
+        "Logging you in…",
+        () => authClient.signIn.email({ email, password }),
+        callbackUrl("login"),
+      );
+    }
+  }
+
+  // Google takes over the page and comes back on its own, so there is no `next` here
+  function google() {
+    run("Opening Google…", () =>
+      authClient.signIn.social({
+        provider: "google",
+        callbackURL: callbackUrl("login"),
+        newUserCallbackURL: callbackUrl("signup"),
+        errorCallbackURL: "/auth",
+      }),
+    );
+  }
+
+  function guest() {
+    run(
+      "Setting up a guest office…",
+      () => authClient.signIn.anonymous(),
+      callbackUrl("guest"),
+    );
   }
 
   return (
@@ -81,7 +153,8 @@ export default function AuthForm() {
 
           <button
             type="submit"
-            className={`mt-1 h-11 cursor-pointer rounded-xl bg-white text-sm font-medium text-[#17131f] transition-colors hover:bg-[#ffe9dc] focus-visible:ring-offset-2 focus-visible:ring-offset-[#17131f] ${focusRing}`}
+            disabled={busy}
+            className={`mt-1 h-11 cursor-pointer rounded-xl bg-white text-sm font-medium text-[#17131f] transition-colors hover:bg-[#ffe9dc] disabled:cursor-wait disabled:opacity-60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#17131f] ${focusRing}`}
           >
             {copy.submit}
           </button>
@@ -92,11 +165,11 @@ export default function AuthForm() {
         </div>
 
         <div className="grid gap-3 @min-[380px]:grid-cols-2">
-          <OtherWay>
+          <OtherWay onClick={google} disabled={busy}>
             <GoogleIcon />
             Continue with Google
           </OtherWay>
-          <OtherWay>
+          <OtherWay onClick={guest} disabled={busy}>
             <GuestIcon />
             Continue as Guest
           </OtherWay>
@@ -138,7 +211,7 @@ function OtherWay(props: ComponentProps<"button">) {
     <button
       type="button"
       {...props}
-      className={`flex h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-white/7 px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-white/12 ${focusRing}`}
+      className={`flex h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-white/7 px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-white/12 disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
     />
   );
 }

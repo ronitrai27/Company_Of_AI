@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["sandbox"]
+members = ["gateway", "sandbox"]
 
 [workspace.package]
 edition = "2024"

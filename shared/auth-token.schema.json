@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/auth-token.schema.json",
+  "title": "Login token (client -> server/gateway)",
+  "description": "Claims of the 10-minute token from GET /api/auth/token. Made in client/src/modules/auth/server.ts, checked in server/gateway/src/auth.rs. Signed with EdDSA; public keys at /api/auth/jwks.",
+  "type": "object",
+  "required": ["iss", "aud", "exp", "sub", "tenant_id", "guest"],
+  "properties": {
+    "iss": { "type": "string", "description": "BETTER_AUTH_URL" },
+    "aud": { "const": "aikya-gateway" },
+    "exp": { "type": "integer" },
+    "sub": { "type": "string", "format": "uuid", "description": "users.id, not the Better Auth user id" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "guest": { "type": "boolean", "description": "Logged in without an account: small budget, nothing external" }
+  }
+}

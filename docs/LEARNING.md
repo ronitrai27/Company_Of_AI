@@ -462,61 +462,110 @@ Memory makes prompt injection worse: a bad instruction on one web page could sta
 
 ---
 
-## 2026-12-22 — We built the memory layer: 0% → 80% on unseen tasks, but pasting the full history still scored 95%
-Type: experiment
+## 2026-12-22 — Agent memory: the engineering behind it, what it proved, and what it still lacks
+Type: decision, experiment
 Author: Claude
+Rewritten 2026-12-23: the first version listed results but not the engineering.
 
-**Context:** does an agent with our memory really improve from feedback, and does it beat simpler options?
+**The problem:** an agent gets corrected ("healthcare leads only by phone") and repeats the mistake next week. Three things make this hard:
+1. **Writing is lossy.** A model turns a messy correction into one sentence. If that sentence is wrong, every later task is wrong.
+2. **Truth changes.** "Minimum 20 employees" becomes "minimum 50". Search finds both, and they look almost the same.
+3. **Memory is an attack surface.** A bad line on a web page is normally gone after one run. Once saved, it affects every run.
 
-**What we made:**
+So we treat memory as **a database with a strict write path**, not as "a vector store with chat history in it".
 
-| Part | Where |
-|---|---|
-| Database tables, RLS, version triggers | `db/0001_core.sql`, `db/0002_memory.sql` |
-| Memory code (store, search, learning, LangGraph plug-in) | `agent/memory/` |
-| Fake company, hidden rules, code checkers | `agent/agents/test/memory_world.py` |
-| Benchmark, live demo, tests | `memory_bench.py`, `memory_demo.py`, `test_memory.py` (same folder) |
+### Architecture
 
-**Setup:** Windows laptop, local Postgres 18 + pgvector in Docker. Agent: LangGraph `create_agent`, `gpt-6-luna`, reasoning off, `text-embedding-3-small`. Arjun, a sales agent, gets leads from Maya, a made-up founder with 8 hidden rules (for example "healthcare only by phone"). It learns only from Maya's corrections. 24 learning leads, then 20 new leads with memory frozen. One rule changed after lead 15 (minimum company size 20 → 50). Checkers are plain code, no AI judge. **1 seed, n = 20 leads: a small check, not a published benchmark.**
+```
+WRITE (after a task, the user does not wait)
+episode + feedback ─► LLM proposes ─► code checks ─► second LLM call ─► one transaction
+ (append-only)         JSON ops        quote, trust    "does the quote     memory + proof
+                                       forbidden       support this?"      + version
 
-**Observation:**
+READ (before a task)
+always loaded: rules and company facts, max 800 tokens ───────────┐
+searched: meaning + words + names ─► drop unrelated ─► rank, max 1,200 ─┴─► system prompt
+past work: only when the agent calls memory_search ─► tool result, never the system prompt
+```
 
-| Setup | Leads fully right | Repeated mistakes while learning | Input tokens per task | Est. cost per task |
+### The engineering decisions
+
+**1. Event log and derived state are separate.** `episodes` and `feedback` are append-only: the app's database role has no UPDATE or DELETE on them. `memories` are conclusions drawn from them. This is the idea behind event sourcing: when a conclusion is wrong, the raw evidence is still there to learn from again. *Cost:* more storage, and two things to search. We forgot the second one, see "What broke".
+
+**2. The model proposes, the code decides.** The LLM never writes to the database. It returns typed operations (`create`, `update`, `supersede`, `support`, `contradict`), each with an exact quote. Plain code rejects an operation if the quote is not really in the source, so an invented quote cannot get through. Then a second model call checks that the quote supports the claim, because a real quote can still be misread. *Cost:* one extra model call per learning run, and good lessons are sometimes refused.
+
+**3. Trust belongs to the source, not to the model's opinion.** Order: founder > company tool > teammate > the agent itself > outside content.
+- A weaker source cannot rewrite a stronger memory.
+- Outside content can only become a `candidate` fact, which agents never see unless the founder confirms it. A database CHECK also stops it from becoming a preference or lesson, so a bug in our Python cannot undo that.
+- `confidence` is calculated from evidence. We never ask the model how sure it is. Ten quotes from one conversation count as one piece of evidence.
+
+**4. Changes are versioned, not overwritten.** A new rule *supersedes* the old one: the old row stays but recall skips it. That solves "search finds both". A database trigger writes every version, so no code path can skip the history. Rollback copies an old version forward as a new version, so undoing something is also recorded.
+
+**5. Safe under retries and parallel workers.** Background jobs crash and run again.
+- Each learning run has an idempotency key made from its inputs. The save step locks that run's row (`SELECT ... FOR UPDATE`), so if four workers run the same job, one saves and the others stop.
+- An advisory lock on scope + text stops two writers from creating the same sentence twice.
+- Embeddings are requested *before* the transaction opens, so a slow API never holds database locks.
+
+**6. Two ways to read, because similarity is not the same as relevance.** "Sign off with Cheers, Arjun" is not similar to "handle this new lead", so vector search would miss a rule that always applies. Rules are therefore always loaded, and search is for the rest.
+- Search is hybrid: embeddings find meaning, Postgres full-text finds exact words, and entity names find people and companies.
+- Relevance is a **gate before the ranking**. If importance only added points, an important but unrelated memory could win.
+
+**7. It degrades instead of failing.** If the embedding API is down, the memory is still saved and keyword search still works. A catch-up function (`embed_pending`) fills in the vectors later. Each vector stores its model name and memory version, so vectors from two models are never compared and an old vector is never used for edited text.
+
+**8. Isolation is enforced by the database.** Row-level security separates companies even if a query forgets `WHERE tenant_id`. The tenant is set per transaction, so a pooled connection cannot carry it to the next customer.
+
+### Did it work?
+**Setup:** Windows laptop, Postgres 18 + pgvector in Docker, LangGraph `create_agent`, `gpt-6-luna` with reasoning off, `text-embedding-3-small`. A made-up founder has 8 hidden rules. The agent learns only from corrections on 24 leads, then memory is frozen and it gets 20 new leads. One rule changes after lead 15. Checkers are plain code, not an AI judge. **1 seed, 20 leads: a small check.**
+
+| Setup | Leads with every rule right | Single rules followed | Repeated mistakes while learning | Input tokens per task (all model calls added up) |
 |---|---|---|---|---|
-| No memory | 0% | 58.0% | 1,442 | $0.00025 |
-| **Our memory** | **80%** | **8.5%** | **2,994** | $0.00032 |
-| All past work pasted in | 95% | 18.4% | 9,944 | $0.00022 |
-| Told every rule (ceiling) | 100% | not measured | 1,632 | $0.00022 |
+| No memory | 0% | 39.4% | 58.0% | 1,442 |
+| **Our memory** | **80%** | **96.9%** | **8.5%** | **2,994** |
+| All past work pasted in | 95% | 97.5% | 18.4% | 9,944 |
+| Told every rule (ceiling) | 100% | 100% | not measured | 1,632 |
 
-- Our memory vs no memory: +80 points, 95% interval +60 to +95. This is a clear effect.
-- Our memory vs pasting everything: 80% vs 95%. We did not beat it. With 20 leads and one seed the gap is not proven either.
-- We used about 70% fewer input tokens than pasting, but it was **not cheaper per task here**: 9,288 of its 9,944 tokens were cached at a discount. Our prompt changes per task, so less of it is cached. Costs use estimated prices, and exclude about $0.002 in total for our learning calls.
-- The rule change worked: "under 20" was replaced by "under 50", and 100% of contact-or-drop decisions were right afterwards.
-- Memory quiz: preferences 3/3, what worked 2/2, changed rule 1/1, saying "I don't know" 3/3, **past events 0/3** (3/3 after the fix on 2026-12-23, see below).
-- Search smoke test, 10 easy questions: right memory ranked first for 10/10 with OpenAI embeddings. The free local model (`bge-small-en-v1.5`) had 8/10 first and 9/10 in the top 8.
-- Tests: 20 memory tests and 56 database isolation tests pass.
+**How to read it:**
+- **Learning works.** +80 points over no memory (95% interval +60 to +95).
+- **We did not beat pasting everything on unseen leads.** We did repeat fewer mistakes while learning (8.5% vs 18.4%). On single rules the two are almost equal (96.9% vs 97.5%). The gap shows up in the strict score, where one missed rule fails the whole lead. With 20 leads the gap is not proven either way.
+- **The real argument for memory is growth.** Pasting added about 350 input tokens per task for every past lead, so 1,000 past leads would mean roughly 350,000 tokens per task (*estimate, straight-line*). What we load is capped at 2,000 tokens of memory per model call, however long the agent works.
+- **Fewer tokens was not cheaper here:** $0.00032 vs $0.00022 per task (*estimated prices*). Pasted history is the same every time, so 9,288 of its 9,944 tokens were cached at a discount. Our prompt changes per task, so less of it is cached.
+- **Changed rule:** after "20" became "50", all contact-or-drop decisions were right.
 
-**What broke, and why:**
+**Not proven:** we never switched parts off one at a time (an ablation). We know the whole system works, not how much each decision above adds.
 
-| Problem | Root cause | Fix |
+### What broke, and what it taught us
+
+| What happened | Cause | Lesson |
 |---|---|---|
-| Correct lessons were thrown away | The checking model refused any rewording | Clearer prompt. If it still refuses, keep the founder's exact words |
-| A true rule was switched off | Maya *repeated* a rule the agent broke, and the model called that a contradiction | A founder's rule stays active until it is replaced. Tested offline only |
-| Useless memory saved: "Kavya Mehta never saw your message" | Side effect of the first fix | Not fixed. Nightly dreaming should clean these up |
-| Lesson too narrow | Learned "Germany: 5 days", so 2 of 3 Brazil leads got 7 days. The rule was "everywhere except India" | Not fixed |
-| Rule followed badly | The memory said "discuss price on the call", so the agent wrote "we can cover pricing on a call", which broke "never mention price" | Not fixed. How a memory is worded changes behaviour |
-| Past events 0/3 | We stored episodes but search only looked at memories | Fixed 2026-12-23: `search_events()` searches past work too. Same quiz again: past events 3/3, all questions 12/12 (1 seed) |
-| Some Groq runs crashed | `gpt-oss-120b` called a tool named `json` that does not exist | Retries helped but were not enough. `gpt-6-luna` had no crashes |
+| Questions about past events: 0/3 | We stored episodes but only searched memories | Lessons drop details like "which company was L-1003?". You need both. After adding event search: 3/3 (1 seed) |
+| A correct rule was switched off | The founder *repeated* a rule the agent broke, and the model called it a contradiction | Do not let a model's label switch off a trusted rule. Now only a replacement can |
+| Correct lessons were refused | The checking model rejected any rewording | A checker has false negatives too. Fallback: save the founder's exact words |
+| Junk was saved ("Kavya Mehta never saw your message") | Side effect of that fallback | Catching more also lets in more noise. Not fixed |
+| Learned "Germany: 5 days" when the rule was "everywhere except India" | It tied the rule to the one example it saw | One correction does not show how wide a rule is. Not fixed |
+| "Discuss price on the call" made the agent mention price in an email | The wording of the memory | A memory is a prompt: wording changes behaviour. Not fixed |
 
-**What we take from it:**
-1. Always compare with "paste everything". Against "no memory" alone, we would have thought we were done.
-2. Memory pays off when the history gets too long to paste. 24 tasks is too short to show that, so a fair test needs hundreds.
-3. Small live runs found bugs that offline tests did not. Both serious ones appeared within the first few corrected leads.
-4. Fewer tokens is not the same as cheaper, once prompt caching is counted.
+### What it still lacks
 
-**Next:** better generalising, then a longer run with 3 seeds.
+| Gap | Why it matters | Next step |
+|---|---|---|
+| **The always-loaded part does not scale** | It is cut at 800 tokens by importance, and the learning model usually picks that number. With enough rules, some silently drop out | Load rules by task type, and log what was cut |
+| **No consolidation** | Only exact duplicates are caught. "Use phone for healthcare" and "Call healthcare leads" both stay | Nightly job: merge, generalise, archive |
+| **It does not learn which memories help** | We log which memories each task was given, but nothing reads that log | Compare results with and without a memory, then adjust its importance |
+| **Ranking is not tuned** | The weights (0.45 / 0.25 / 0.20 / 0.10) and similarity cut-offs are guesses | Build a labelled query set, measure recall@k, then tune |
+| **The forbidden-topic filter is an English word list** | Rewording or another language gets past it, and it also blocks harmless facts about a customer's "budget" | Keep real permissions in `server/policy`, which is why memory never grants any |
+| **The checker is the same model by default** | It can share the first model's blind spots | Use a different model as judge |
+| **Privacy between users of one company is in our SQL, not RLS** | A new query that forgets the filter could leak inside the company | Add user-level policies |
+| **Every human message counts as the founder** | Once a company has several users, any of them could set rules for everyone's agent | Map trust to the user's role |
+| **English full-text search, exact vector scan** | Weak keyword search in Hindi or Punjabi, and slower as memories grow | Language-aware search. Add an HNSW index when measured latency needs it |
+| **Thin evaluation** | 1 seed, 20 leads, made-up data | More seeds, ablations, and a public benchmark such as LongMemEval |
 
-**Interview line:** "I built a memory layer that took an agent from 0% to 80% on unseen tasks by learning only from feedback, with repeated mistakes down from 58% to 8.5%. In that small test, pasting the full history still scored 95%, and the test showed me a real gap: we stored past events but did not search them. Adding that took past-event questions from 0/3 to 3/3."
+### If the interviewer asks
+- **"Why not just a vector database?"** It finds similar text. It does not know which rule is current, who said it, or whether to trust it. Those are write-path problems.
+- **"Why not paste everything into a long context?"** For a short history, do that: it scored 95% in our test. Memory pays off when history keeps growing, when rules change, and when you need to audit or undo.
+- **"How do you stop memory poisoning?"** Source trust, quotes checked by code, outside content kept out of the loaded memories, and permissions kept outside memory completely.
+- **"What would you fix first?"** Ablations, to learn which parts matter. Then consolidation, because duplicates and narrow rules fill the 800-token budget.
+
+**Interview line:** "I built agent memory as a write pipeline, not a vector store: the model proposes changes with quotes, code checks the quote and who said it, and every change is versioned and safe to retry. In a small test it went from 0% to 80% on unseen tasks with about 3,000 input tokens. Pasting the full history scored 95%, but its prompt grows with every task and ours is capped. Its main gap is consolidation: it cannot yet merge similar lessons or learn which ones actually help."
 
 ---
 
@@ -662,8 +711,6 @@ speaker ← LiveKit ← Sarvam bulbul:v4-flash ← by sentence ← MAIN AGENT (S
 | Busy laptop | up to 2.2 s, and sentences get cut wrongly |
 
 ROX then ran it end to end on an Android phone and recorded it.
-
-## How it is built, layer by layer
 
 **6. Barge-in: the hard part is deciding, not stopping**
 

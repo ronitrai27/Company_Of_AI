@@ -1,5 +1,9 @@
 ## This is for me to write thoughts just , not for claude code or other agents.
 
+
+To run the gateway (keep pnpm dev running in client/):
+docker compose -f infra/docker-compose.yml up gateway
+
 1. Temporal has no stable official Rust client. For now the Rust gateway will reach Temporal through a small Python API in agent/
 2. It only redraws when something changes (frameloop="demand"). A still office uses close to zero GPU, so the laptop stays cool.
 The lighting is baked in. No real-time shadows, just one ambient and one directional light.

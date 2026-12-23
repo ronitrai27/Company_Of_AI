@@ -8,7 +8,8 @@
 
 DATABASE_URL     owner connection (direct, not through a pooler)
 APP_DATABASE_URL what the app uses; its password is set on the app_user role
-Both are read from the environment or the repo's .env.
+AUTH_DATABASE_URL what login (Better Auth) uses; its password is set on the auth_user role
+All are read from the environment or the repo's .env.
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ def migration_files(folder: Path = DB_DIR) -> list[Path]:
     return sorted(p for p in folder.glob("*.sql") if re.match(r"\d{4}_", p.name))
 
 
-def migrate(owner_url: str, app_url: str | None = None, folder: Path = DB_DIR) -> list[str]:
+def migrate(owner_url: str, app_url: str | None = None, auth_url: str | None = None,
+            folder: Path = DB_DIR) -> list[str]:
     """Returns the names of the migrations applied by this call."""
     applied: list[str] = []
     with psycopg.connect(owner_url, autocommit=True) as conn:
@@ -51,11 +53,14 @@ def migrate(owner_url: str, app_url: str | None = None, folder: Path = DB_DIR) -
                 conn.execute(text)
                 conn.execute("INSERT INTO schema_migrations (name, checksum) VALUES (%s, %s)", (path.name, checksum))
             applied.append(path.name)
-        if app_url:
-            app = conninfo_to_dict(app_url)
-            if app.get("user") != "app_user" or not app.get("password"):
-                raise RuntimeError("APP_DATABASE_URL must use the app_user role and include a password")
-            conn.execute(sql.SQL("ALTER ROLE app_user LOGIN PASSWORD {}").format(sql.Literal(app["password"])))
+        for role, url in (("app_user", app_url), ("auth_user", auth_url)):
+            if not url:
+                continue
+            login = conninfo_to_dict(url)
+            if login.get("user") != role or not login.get("password"):
+                raise RuntimeError(f"The {role} connection must use the {role} role and include a password")
+            conn.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(role), sql.Literal(login["password"])))
     return applied
 
 
@@ -63,5 +68,5 @@ if __name__ == "__main__":
     from dotenv import load_dotenv
 
     load_dotenv(DB_DIR.parent / ".env")
-    names = migrate(os.environ["DATABASE_URL"], os.environ.get("APP_DATABASE_URL"))
+    names = migrate(os.environ["DATABASE_URL"], os.environ.get("APP_DATABASE_URL"), os.environ.get("AUTH_DATABASE_URL"))
     print("applied: " + ", ".join(names) if names else "already up to date")

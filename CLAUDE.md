@@ -33,7 +33,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
 
 ## Rules that must not be broken
-1. **Tenant isolation:** every table has `tenant_id` with RLS; every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
+1. **Tenant isolation:** every table has `tenant_id` with RLS (only exception: the `auth` schema, which holds logins and can be opened only by the `auth_user` role); every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
 2. **No secrets in sandboxes or prompts.** Only `server/policy` unwraps tokens and injects them on the way out.
 3. **Every agent tool call goes through `server/policy`.** No direct calls from `agent/` to Gmail, the web or a sandbox.
 4. **External or irreversible actions need an approval** (send, submit, post, merge, spend, delete). Approvals store a payload hash.
@@ -45,8 +45,9 @@ Do not add new top-level folders or deep nesting without updating this table and
 
 ## Language boundaries
 - Rust only for the hot, always-on, security-critical path (gateway, policy, sandbox controller). Keep it small.
+- **Rust must be small, maintainable and easy for a new developer.** Only code that is needed now. One clear job per file, with a comment at the top saying what it does. Plain names, short functions, simple types; no clever generics, macros or lifetimes when a plain struct or function works. If a new developer cannot follow a file in a few minutes, simplify it.
 - Python for anything that changes weekly or needs the AI ecosystem.
-- TypeScript for UI.
+- TypeScript for UI, and for login (Better Auth in Next.js). Rust only checks the login token.
 
 ## Conventions
 - Rust: axum + tokio, sqlx (compile-checked SQL), `tracing` for logs, `thiserror` for errors, no `unwrap()` outside tests.
@@ -60,16 +61,29 @@ Do not add new top-level folders or deep nesting without updating this table and
 ## Learning log
 `docs/LEARNING.md` is ROX's log. **Never write to it without asking first.** Only propose an entry when we discovered something, built something, or ROX asks for one. Then show the draft in chat and write it only after ROX says yes.
 
+**Every draft must teach engineering.** ROX reads these to learn and to answer interview questions. Test before showing it: could ROX explain the design to a senior engineer from this entry alone, and survive the follow-up questions? If not, rewrite it. A decision, experiment or architecture entry must have:
+1. **The problem:** what makes it hard, not "we built X".
+2. **The architecture:** a small diagram or the data flow from end to end.
+3. **The engineering decisions:** for each one, what we do, why, the simpler option we rejected, and what it costs us. Name the real practice (idempotency, event sourcing, hybrid search, backpressure) and explain it in plain words.
+4. **Evidence:** numbers with their setup, then what they prove and what they do not. Say so if a simpler option did as well or better.
+5. **What broke:** the root cause and the general lesson, not only the fix.
+6. **What it still lacks:** real gaps in the current code, why each matters, and the next step. Never skip or soften this.
+7. **Likely interview questions** with short, honest answers, then the interview line.
+
+Small entries (one measurement, one bug) can be short, but still need the why, the trade-off and the limits. Not allowed: lists of files or things we did, numbers without meaning, praise, filler. Check every claim against the code or the results before showing the draft. Keep the English simple; the content must be technical.
+
 Benchmark and test results go at the bottom of the test file that produced them (in `agent/voice/tests/` etc.), not in LEARNING.md.
 
 ## Commands
 Not set up yet. Fill this in as each part is scaffolded (local stack: `docker compose -f infra/docker-compose.yml up`).
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
-- Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL` and `APP_DATABASE_URL`, see `.env.example`).
+- Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL` and `AUTH_DATABASE_URL`, see `.env.example`).
 - Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.
+- Login tests (database side): `cd agent/agents/test; uv run pytest test_auth_db.py`.
 - Memory tests (free, no LLM): `cd agent/agents/test; uv run pytest test_memory.py`. Watch an agent learn with a real model: `uv run memory_demo.py` (about 40 Groq calls, `--quick` about 20). How to use the memory: `agent/memory/README.md`.
 - Sandbox controller tests (Windows has no MSVC linker here, so build in Docker):
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
+- Gateway: how to run, test and change its SQL is in `server/README.md`.
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 
