@@ -73,8 +73,8 @@ export function OfficeModel({ onSelect }: { onSelect: (id: string) => void }) {
   const meshes = useBakedMeshes(scene);
   const winLeft = useRef<Group>(null);
   const winRight = useRef<Group>(null);
-  // window panes follow their walls; x = 1.8 is the centre of square + manager box
-  useCutaway(meshes, 1.8, LEFT_ONLY, RIGHT_ONLY, [winLeft], [winRight]);
+  // window panes follow their walls
+  useCutaway(meshes, LEFT_ONLY, RIGHT_ONLY, [winLeft], [winRight]);
 
   useEffect(() => {
     for (const [name, m] of Object.entries(meshes)) {

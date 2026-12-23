@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   type MeshStandardMaterial,
   type Object3D,
+  Vector3,
 } from "three";
 
 export function useBakedMeshes(scene: Group): Record<string, Mesh> {
@@ -28,26 +29,31 @@ export function useBakedMeshes(scene: Group): Record<string, Mesh> {
   }, [scene, gl]);
 }
 
+const STRAIGHT = 0.02; // closer to straight than about 1 degree
+const direction = new Vector3();
+
 /**
  * Dollhouse cut-away: hide the side wall that would stand between the camera and the room.
  * Decided every frame from where the camera actually is (not from React state), so walls can never
  * be out of step with the camera: once they were (window wall hidden at angle 2 in a user's browser).
- * cx: x of the room centre. extraLeft/extraRight: overlays that belong to those walls (window panes...).
+ * Straight from the front both walls are seen from their end and hide nothing, so both stay.
+ * extraLeft/extraRight: overlays that belong to those walls (window panes...).
  */
 export function useCutaway(
   meshes: Record<string, Mesh>,
-  cx: number,
   leftOnly: string[],
   rightOnly: string[],
   extraLeft: RefObject<Object3D | null>[] = [],
   extraRight: RefObject<Object3D | null>[] = [],
 ) {
   useFrame(({ camera }) => {
-    const left = camera.position.x >= cx; // camera on the right -> the left wall is the far one
+    const looksRight = camera.getWorldDirection(direction).x;
+    const left = looksRight < STRAIGHT; // camera on the right -> the left wall is the far one
+    const right = looksRight > -STRAIGHT;
     for (const n of leftOnly) if (meshes[n]) meshes[n].visible = left;
-    for (const n of rightOnly) if (meshes[n]) meshes[n].visible = !left;
+    for (const n of rightOnly) if (meshes[n]) meshes[n].visible = right;
     for (const r of extraLeft) if (r.current) r.current.visible = left;
-    for (const r of extraRight) if (r.current) r.current.visible = !left;
+    for (const r of extraRight) if (r.current) r.current.visible = right;
   });
 }
 

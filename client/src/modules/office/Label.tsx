@@ -21,7 +21,7 @@ export function Label({
   follow?: RefObject<Object3D | null>;
 }) {
   const anchor = useRef<Group>(null);
-  const { gl, camera, size } = useThree();
+  const gl = useThree((s) => s.gl);
   const v = useMemo(() => new Vector3(), []);
 
   const el = useMemo(() => {
@@ -46,7 +46,7 @@ export function Label({
   }, [hot, el]);
 
   // runs only when a frame is drawn (demand mode), so labels cost nothing while still
-  useFrame(() => {
+  useFrame(({ camera, size }) => {
     if (!anchor.current) return;
     el.style.display = follow?.current && !follow.current.visible ? "none" : "";
     anchor.current.getWorldPosition(v).project(camera);

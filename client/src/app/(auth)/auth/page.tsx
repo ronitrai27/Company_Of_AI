@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import AuthForm from "@/modules/auth/AuthForm";
+import { callbackUrl } from "@/modules/auth/flow";
+import { auth } from "@/modules/auth/server";
 import sunset from "@/modules/auth/sunset.webp";
 
 export const metadata: Metadata = {
@@ -8,7 +12,12 @@ export const metadata: Metadata = {
 };
 
 export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
-  const { error } = await searchParams;
+  const { error, upgrade } = await searchParams;
+  const session = await auth.api.getSession({ headers: await headers() });
+
+  // Already logged in: skip the form. Only a guest who came to sign up (/auth?upgrade=1) still needs it.
+  const guestSigningUp = session?.user.isAnonymous && (upgrade || error);
+  if (session && !guestSigningUp) redirect(callbackUrl("session"));
 
   return (
     <main className="relative isolate flex min-h-dvh flex-col bg-[#17131f] font-sans text-white scheme-dark lg:items-center lg:justify-center lg:py-6">

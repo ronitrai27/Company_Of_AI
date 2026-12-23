@@ -58,7 +58,7 @@ export function MeetingModel({ onSelect }: { onSelect: (id: string) => void }) {
   const [hot, setHot] = useState<string | null>(null);
   const idOfName = useCallback((name: string) => OBJECTS[name]?.id, []);
   const agendaRef = useRef<Group>(null);
-  useCutaway(meshes, 0, LEFT_ONLY, RIGHT_ONLY, [agendaRef]); // agenda text belongs to the left wall
+  useCutaway(meshes, LEFT_ONLY, RIGHT_ONLY, [agendaRef]); // agenda text belongs to the left wall
   useHoverTint(meshes, idOfName, hot);
   const idOf = (e: ThreeEvent<PointerEvent | MouseEvent>) =>
     OBJECTS[e.object.name]?.id;

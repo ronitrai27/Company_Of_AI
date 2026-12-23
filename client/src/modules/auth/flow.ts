@@ -1,13 +1,14 @@
 /** One id for every auth toast, so "Creating your account…" turns into "You're signed up". */
 export const AUTH_TOAST = "auth";
 
-/** Where people land once they are in. Not built yet. */
+/** Where people land once they are in. */
 export const HOME = "/home";
 
 const WELCOME = {
   signup: "You're signed up. Welcome to Aikya!",
   login: "You're logged in. Welcome back!",
   guest: "You're in as a guest. Sign up any time to keep your work.",
+  session: "Session found. Taking you to your office…",
 };
 
 type From = keyof typeof WELCOME;
