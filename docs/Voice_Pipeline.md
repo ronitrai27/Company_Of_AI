@@ -130,7 +130,7 @@ This is LangGraph's async sub-agent pattern. Their packaged version needs their 
 |---|---|---|
 | Reply not ready 700 ms after commit | A very short "Hmm…" / "ਹਾਂਜੀ…" | Pre-recorded per voice and language |
 | A tool starts | "Ek second, calendar dekhti hoon." | The LLM says it before the call; a per-tool template if it doesn't |
-| Every 6–8 s | "Barah clinics mil gayi, ab phone numbers check kar rahi hoon." | **Real progress events** from the tool |
+| After 6 s of silence | "Barah clinics mil gayi, ab phone numbers check kar rahi hoon." | **Real progress events** from the tool |
 | About 20 s | "Isme ek-do minute lagenge. Tab tak kuch aur baat karein?" | Template with the tool's own estimate |
 | After that | Only real milestones, at most every 20–30 s. You can talk about anything else | Events |
 | Tool finishes | The result, once nobody is speaking | LLM |
@@ -170,7 +170,7 @@ Each tool is `run(args, ctx)` with `ctx.progress(...)`, a timeout, cancel and an
 
 ```
 agent/voice/tests/preview/
-  server.py        page, LiveKit token, starts a session (localhost only)
+  server.py        page, LiveKit token, starts a session (localhost; `--phone` adds a secret HTTPS link on your Wi-Fi)
   engine.py        turn manager: when you started, paused and finished
   conversation.py  what she says and when: early reply, interruption, fillers, approvals, memory of heard words
   talker.py        the main agent (Sarvam), always free

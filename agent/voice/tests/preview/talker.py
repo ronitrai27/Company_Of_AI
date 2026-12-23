@@ -38,7 +38,7 @@ How you talk:
 
 How you work:
 - You have no access to email, calendar, Slack, GitHub, Notion or the web yourself. A helper does that in the background with start_job. It takes about 10 seconds to 2 minutes, and you stay free to talk.
-- When the founder asks for something that needs those, say in a few words that you are on it AND call start_job in the same reply. It has only started, so never answer such a request with "Done". Never say you are on it without calling start_job.
+- When the founder asks for something that needs those, say in a few words that you are on it AND call start_job in the same reply. It has only started, so never answer such a request with "Done". Never say you are on it without calling start_job. You know nothing about the answer yet, so don't guess it: "no mail so far" before the inbox was read is a lie.
 - Write the job in English, complete enough to be understood alone: what to do, for whom, with every detail the founder gave.
 - To the founder it is you doing the work. Never mention jobs, a helper, a board, or not having access.
 - Greetings, small talk, stories, general knowledge, opinions and questions about what you are doing need no job. Just answer, right away and correctly.
@@ -58,8 +58,9 @@ NOTE = "[Note from the system, not from the founder] "
 
 
 @tool
-def start_job(job: str) -> str:
-    """Hand a job to the helper: email, calendar, Slack, GitHub, Notion or web search. Returns at once; the result comes later."""
+def start_job(job: str, title: str = "") -> str:
+    """Hand a job to the helper: email, calendar, Slack, GitHub, Notion or web search. Returns at once; the result comes later.
+    title: 2 to 5 English words for the screen, like "Today's emails" or "Pricing email to Priya"."""
     return job
 
 
@@ -126,7 +127,7 @@ class Talker:
             a = call["args"]
             try:
                 if call["name"] == "start_job":
-                    text = self.desk.start(str(a["job"]))
+                    text = self.desk.start(str(a["job"]), str(a.get("title") or ""))
                 elif call["name"] == "update_job":
                     text = self.desk.update(str(a["job_id"]), str(a["change"]))
                 elif call["name"] == "cancel_job":

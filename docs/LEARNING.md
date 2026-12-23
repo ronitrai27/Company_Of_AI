@@ -597,3 +597,159 @@ ROX also tried it live with a real mic, and it worked.
 **Interview line:** "I built the listening half of a real-time voice agent: browser audio over self-hosted LiveKit, Silero VAD on the server, and streaming speech-to-text for Punjabi, Hindi and English. Words appear while you speak, and in a small test the final text came a median 341 ms after the last speech. Silence and noise are filtered before they cost anything, and a pause mid-sentence usually stays one turn."
 
 ---
+
+## 2026-12-23 — Voice part 2: Mira talks back, can be interrupted, and works in the background
+Type: experiment, concept
+Author: Claude
+
+**Context:** part 1 could only listen. Now Mira answers, stops when interrupted, and does slow work (fake tools, 10–45 s) without going silent. Code: `agent/voice/tests/preview/`.
+
+```
+mic → browser (echo + noise cleaning) → LiveKit → Silero VAD → Sarvam speech-to-text
+                                                                   ↓ partial, then final text
+speaker ← LiveKit ← Sarvam bulbul:v4-flash ← by sentence ← MAIN AGENT (Sarvam 105B, always free)
+                                                             ↓ start / change / cancel   ↑ progress, approval, result
+                                                           SUB-AGENT (Groq gpt-oss-120b, LangGraph) → 8 fake tools
+```
+
+**1. Why it feels fast: work overlaps**
+
+| After your last word | What happens |
+|---|---|
+| while you speak | Sound streams out, and partial words (best guess so far) appear in grey |
+| ~190 ms | You paused: ask for the final text early |
+| ~340–500 ms | Final text replaces the guess. Mira **prepares her answer, but it is held back** |
+| 600 ms | You are really done: the held answer may play |
+| ~0.75–1.1 s | You hear her |
+
+- If you go on before 600 ms, the prepared answer is thrown away. We pay a few wasted tokens for speed.
+- Her first sentence is spoken while she writes the second.
+- Three text-to-speech sockets wait open, because connecting takes over a second. A warm-up call cut the first answer from 2015 to 1013 ms.
+- A fast model talks, a stronger one works.
+
+**2. Why she is always free:** the main agent has three tools: start, change and cancel a job. Each returns at once, and the job reports back later. This is LangGraph's **async sub-agent pattern**. A status board in her prompt answers "what are you doing?". Jobs are `asyncio` tasks on one thread, not background threads: they mostly wait on the network.
+
+**3. The engineering practices, by name**
+
+| Practice | Where we used it |
+|---|---|
+| Speculative execution | Prepare the answer before we know you finished |
+| Gate on side effects | An answer can be thrown away, a started job can't, so jobs wait until your turn is over |
+| Streaming | Text, model output and voice move in small pieces |
+| Connection pooling | Warm voice sockets, replaced when one is cut off |
+| State machine | Turns (speaking, paused, resumed, finished) and jobs (running, waiting, done, failed, cancelled) |
+| Human in the loop | Emails, Slack posts and bookings wait for your yes. A bare "ok" counts only right after the question |
+| Guardrails in code | The app checks an email was really sent instead of trusting the model |
+| Fallback, retry, backoff | Backup Groq models, reconnecting sockets, unsent audio replayed |
+| Idempotency | A retried tool call never acts twice |
+| Dependency injection | Fake clock, models and speech allow 37 free tests |
+
+**4. Interruptions:** any speech pauses her. "Haan", "hmm" or a cough: she goes on from the same spot. Real words: she stops, and her memory keeps **only what you actually heard**.
+
+**5. Fillers are real:** after 6 s of silence she says the step the job is truly on, never the same one twice in a row. A finished result replaces a filler that hasn't started. If no answer is ready 0.7 s after your turn ends, a short recorded "hmm" covers the gap.
+
+**Setup:** Windows laptop, Wi-Fi or phone hotspot, LiveKit 1.14.1. Recorded voices, plus a few real calls by ROX on a laptop and an iPhone. A small check, not a benchmark.
+
+**Observation:**
+
+| Check | Result |
+|---|---|
+| Last word → heard (recorded voice, calm laptop) | 946–1238 ms, median 1050 (12 answers) |
+| Last word → first sound, measured on the server (ROX's voice) | 751–1134 ms, median 940 (5 answers) |
+| Text-to-speech, first audio | 89–171 ms, median 94 (36 sentences) |
+| Main agent picks the right action (text test) | 57 of 57 |
+| Interrupted → quiet | 281 and 301 ms. **Goal was 200, not met** |
+| Busy laptop | up to 2.2 s, and sentences get cut wrongly |
+
+ROX then ran it end to end on an Android phone and recorded it.
+
+## How it is built, layer by layer
+
+**6. Barge-in: the hard part is deciding, not stopping**
+
+```
+you make a sound → speech for 128 ms? → PAUSE her at once → you go quiet → what was it?
+   no words (cough, noise)           → resume from the same spot
+   "haan", "hmm", "ok" (1–3 words)   → resume from the same spot
+   real words                        → stop, cancel the unspoken answer, answer you
+   yes / no to an approval           → stop and act on it
+```
+
+- **Pause first, judge later.** Waiting for the words before pausing would mean she talks over you. A pause can be undone, so we do it at once and decide when your turn ends.
+- **A stricter ear while she talks.** Normally speech needs a score of 0.5 for 96 ms. While she speaks it needs 0.65 for 128 ms, so her own echo is less likely to trigger it.
+- **Stopping within a step.** Audio is fed in 20 ms steps into a queue of at most 200 ms. On a barge-in we clear the queue. What was still in it was never heard, so we move her position back by that much. That is why she resumes at the exact spot.
+- **Sarvam's voice has no "stop" message.** To cut a sentence we close its socket, take a warm one from the pool and open a replacement in the background.
+- **Honest memory.** We know how many bytes were played, so we can work out which words you heard. Only those go into the chat history. She is also told what she didn't get to say, so "go on" works.
+- **Running jobs survive.** Interrupting her voice never cancels the work. Only "leave it" or "stop" does.
+
+**7. Fillers: silence is a bug, but so is a lie**
+
+A loop checks every 100 ms. If you are talking, she is talking or an answer is being prepared, it does nothing. Otherwise the first rule that fits wins:
+
+| Quiet for | What she says | Where it comes from |
+|---|---|---|
+| 0.5 s | A result, a failure or an approval question | The job's real outcome |
+| 6 s | The step running now, like "still searching Notion" | Progress events sent by the tool |
+| 6 s, job older than 20 s | The same, plus "it needs a bit more time, anything else meanwhile?" | Once per job |
+
+- The tool reports the step, and the model only turns it into one short sentence in your language. It has nothing to invent.
+- We remember the last step said for each job, so she doesn't repeat it.
+- If the result arrives before a filler has started playing, the filler is dropped.
+- If you interrupt a result before hearing any of it, it goes back to the front of the queue and is told later.
+- The "hmm" is separate: a clip recorded at the start of the call, played only if nothing is ready 0.7 s after your turn ends.
+
+**8. Turn-taking: when have you really finished?**
+- **Two thresholds, not one.** A score of 0.5 starts speech, but 0.35 keeps it going. Soft word endings don't cut you off, and the state doesn't flicker. This is called *hysteresis*.
+- **Pre-roll.** We always keep the last 320 ms of sound. Detection takes about 100 ms, so without this your first word would lose its start.
+- **Unfinished words.** If you stop on "and", "aur" or "ਤੇ", we wait 1000 ms instead of 600 ms.
+- **Rejoin.** After a short pause we send the turn so far again as one piece. Heard alone, "Mira" sounds English and the rest came back in the wrong script.
+- **Old text is ignored.** Every piece of audio has a number. A late transcript from a finished turn matches nothing and is dropped.
+
+**9. The hand-off between the two agents**
+
+```
+main agent:  talk → wants a job? → GATE (your turn is really over) → start_job returns at once → free again
+sub-agent:   own LangGraph thread → tools → progress ... → approval → result → back to the main agent as news
+```
+
+- Up to 3 jobs run at a time. Each has its own LangGraph thread and checkpointer, so it can pause and continue.
+- **Changing a job** ("only the Baner ones") stops the run and restarts it on the *same thread*. It keeps what it already found.
+- Stopping halfway leaves tool calls without results, and models reject such a history. We close each open call with "stopped by the user".
+- The main agent never sees raw tool output. It gets a short status board and the final result, which keeps its prompt small and fast.
+
+**10. Approvals: a yes must mean yes**
+- `send_email` calls LangGraph's `interrupt()`. The job freezes *before* the action, and only the app can resume it. The model has no tool for approving.
+- "Yes" is checked by code with word lists in English, Hindi and Punjabi, not by the model. "Yes, but shorter" is not a yes: it goes to the main agent as a change.
+- A bare "ok" counts only if you heard at least 60% of the question and it was the last thing said. Otherwise she asks again.
+- Each approval has an id, so a button for an older draft does nothing.
+
+**11. Many languages in one call**
+- Speech-to-text often writes short Punjabi or Hindi in English letters. A free word check ("tusi", "kiven", "kaise") corrects the language.
+- The voice follows the *script* of each sentence. One voice covers all Indian languages and a matching one covers English.
+- Sentences are cut before speaking, and "Dr. Rao" and "10.30" stay whole.
+
+**12. Failure handling: never leave the user in silence**
+
+| If this fails | What happens |
+|---|---|
+| Speech-to-text socket drops | Reconnect with growing waits (0.3 s up to 5 s) and replay audio that has no final text yet |
+| Main agent is silent for 6 s or crashes | She says she lost her connection and asks you to repeat |
+| Text-to-speech fails | One retry on a fresh socket, then an error on the page |
+| Groq model is down or at its limit | The next model in the list takes over |
+| A whole job fails | It is marked failed, and she tells you and offers to try again |
+
+**13. Security and the phone link**
+- API keys stay on the server. The browser gets only a short-lived room token.
+- Phones allow the microphone only over HTTPS, so the server makes its own certificate and shows a QR link with a secret that changes on every start.
+- LiveKit's control port stays on localhost. Our server passes the phone's call setup through, and the audio goes directly over UDP.
+
+**14. How we tested something that talks**
+- **Logic:** 37 free tests with a fake clock, fake speech and fake models. They run in about 15 s with no API calls.
+- **Whole system:** a script joins a real call, plays recorded voices, interrupts her, and measures when her sound comes back.
+- **One switch for tool speed:** seconds in tests, the real 10–45 s in demos.
+
+**The design in one line:** do everything you can undo early, and hold everything you can't undo until you are sure.
+
+**Interview line:** "I built a real-time voice agent for Punjabi, Hindi and English that you can interrupt. It prepares its reply during your first pause and holds it until you've finished, so in small tests you hear it about a second after your last word. A fast agent keeps talking while a LangGraph sub-agent works in the background, and anything irreversible waits for a spoken or tapped approval."
+
+---

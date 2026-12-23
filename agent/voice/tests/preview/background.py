@@ -27,10 +27,11 @@ class Job:
     id: str
     request: str
     agent: Assistant
+    title: str = ""                                          # a few words for the page
     state: str = "running"                                   # running | waiting (for approval) | done | failed | cancelled
     began: float = 0.0
     ended: float = 0.0
-    steps: dict[str, dict[str, Any]] = field(default_factory=dict)       # tool call id -> {tool, doing, done}
+    steps: dict[str, dict[str, Any]] = field(default_factory=dict)       # tool call id -> {tool, doing, done, refused}
     approval: dict[str, Any] | None = None
     more_approvals: list[dict[str, Any]] = field(default_factory=list)
     answers: dict[str, bool | str] = field(default_factory=dict)
@@ -44,7 +45,7 @@ class Job:
 
     def view(self) -> dict[str, Any]:
         """What the page shows."""
-        return {"type": "job", "id": self.id, "request": self.request, "state": self.state, "steps": list(self.steps.values()),
+        return {"type": "job", "id": self.id, "title": self.title or self.request, "state": self.state, "steps": list(self.steps.values()),
                 "result": self.result, "approval": {k: self.approval[k] for k in ("id", "action", "details")} if self.approval else None}
 
 
@@ -58,10 +59,10 @@ class Desk:
         self.jobs: dict[str, Job] = {}
 
     # ---------- what the main agent can do ----------
-    def start(self, request: str) -> str:
+    def start(self, request: str, title: str = "") -> str:
         if sum(j.active for j in self.jobs.values()) >= MAX_RUNNING:
             return f"Not started: {MAX_RUNNING} jobs are already running. Ask which one to stop, or wait."
-        job = Job(f"job{len(self.jobs) + 1}", request, self.make_agent(self.world), began=self.clock())
+        job = Job(f"job{len(self.jobs) + 1}", request, self.make_agent(self.world), title.strip()[:60], began=self.clock())
         earlier = "\n".join(f"- {j.request}: {j.result}" for j in list(self.jobs.values())[-3:] if j.state == "done")
         self.jobs[job.id] = job
         self._run(job, job.agent.ask(f"{request}\n\nResults of earlier jobs, if useful:\n{earlier}" if earlier else request))
@@ -163,7 +164,7 @@ class Desk:
                     job.steps[e["id"]]["doing"] = e["text"]
                     self.on_change(job, "progress")
                 elif e["type"] == "result" and e["id"] in job.steps:
-                    job.steps[e["id"]]["done"] = True
+                    job.steps[e["id"]] |= {"done": True, "refused": e["text"].startswith("NOT DONE")}
                     self.on_change(job, "progress")
                 elif e["type"] == "approval":
                     waiting.append(e)

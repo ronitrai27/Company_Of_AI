@@ -4,7 +4,7 @@ Latency    A reply is prepared during your first short pause (~340 ms) and held 
            If you were done, it plays the moment the turn is over.
 Barge-in   Your voice pauses Mira at once. A cough or "haan" lets her go on from the same spot. Real words stop her, and
            her memory keeps only what you actually heard.
-Fillers    While jobs run: real progress after 7 s of silence, never invented and never the same step twice. Results,
+Fillers    While jobs run: real progress after 6 s of silence, never invented and never the same step twice. Results,
            approvals and failures are told as soon as nobody is speaking.
 """
 
@@ -31,7 +31,7 @@ log = logging.getLogger("talk")
 SR = 16_000
 STEP = SR // 50 * 2                                          # 20 ms of audio, in bytes
 HUM_MS = 700                                                 # nothing to say this long after your turn: a short "hmm"
-NEWS_AFTER_S, PROGRESS_AFTER_S, LONG_JOB_S = 0.5, 7.0, 20.0
+NEWS_AFTER_S, PROGRESS_AFTER_S, LONG_JOB_S = 0.5, 6.0, 20.0
 MEMORY = 30                                                  # messages the main agent sees
 
 NAMES = {"en-IN": "English", "hi-IN": "Hindi", "pa-IN": "Punjabi", "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam",
