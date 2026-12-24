@@ -1,4 +1,5 @@
 import {
+  ChevronLeft,
   Hand,
   ImageIcon,
   type LucideIcon,
@@ -9,11 +10,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { AgentFaces } from "./AgentFaces";
+import { type ReactNode, useState } from "react";
+import { AgentFaces, TeamList } from "./AgentFaces";
 import type { AgentLook } from "./agents";
+import { BackgroundList } from "./BackgroundList";
 import type { ZoomTo } from "./Camera";
 
-/** The floating bar under the office: the team, the room we are in, from which side, how close, what is behind. */
+/** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
+ *  out the rest: the team, the room we are in, from which side, and moving. */
 export default function ViewControls({
   agents,
   onAgent,
@@ -40,81 +44,192 @@ export default function ViewControls({
   /** on: dragging moves the room */
   hand: boolean;
   onHand: (hand: boolean) => void;
-  /** name of the picture behind the room */
-  background: string;
-  onBackground: () => void;
+  /** position in BACKGROUNDS */
+  background: number;
+  onBackground: (background: number) => void;
 }) {
+  const [wide, setWide] = useState(false);
+  const [popup, setPopup] = useState<"team" | "backgrounds" | null>(null);
+  const toggle = (which: "team" | "backgrounds") =>
+    setPopup(popup === which ? null : which);
+
   return (
-    // in a small window the bar moves left, so it does not cover the RoomCards
+    // centred; only the open bar in a smaller window moves left, so it does not cover the RoomCards
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-2 ${full ? "" : "max-[1500px]:pr-66"}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-[padding] duration-400 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none ${
+        wide && !full ? "max-[1530px]:pr-64" : ""
+      }`}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for Escape and for focus leaving */}
       <div
-        role="toolbar"
-        aria-label="Office view"
-        className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-neutral-300 bg-white/90 p-1 backdrop-blur"
+        className="pointer-events-auto relative"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setPopup(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !popup) return;
+          e.stopPropagation(); // Escape also leaves full view
+          setPopup(null);
+        }}
       >
-        <AgentFaces agents={agents} onAgent={onAgent} />
-        <Line />
-        {/* a small window has no space for the name; the RoomCards show it too */}
-        <span className="flex items-center text-sm font-medium whitespace-nowrap text-neutral-900 max-[1300px]:hidden">
-          <span className="px-3">{name}</span>
-          <Line />
-        </span>
-        {/* full view has one side only: straight from the front */}
-        {!full && (
-          <>
+        {popup === "team" && (
+          <Popup title="Your team" className="left-0 w-120">
+            <TeamList
+              agents={agents}
+              onAgent={(agent) => {
+                setPopup(null);
+                onAgent(agent);
+              }}
+            />
+          </Popup>
+        )}
+        {popup === "backgrounds" && (
+          <Popup title="Background" className="right-0 w-92">
+            <BackgroundList
+              background={background}
+              onBackground={onBackground}
+            />
+          </Popup>
+        )}
+
+        <div
+          role="toolbar"
+          aria-label="Office view"
+          className="flex items-center rounded-2xl border border-neutral-300 bg-white/90 p-1 backdrop-blur"
+        >
+          {/* a grid column can slide from 0 to exactly as wide as its content */}
+          <div
+            id="more-tools"
+            inert={!wide}
+            className={`grid transition-[grid-template-columns,opacity] duration-400 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none ${
+              wide ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0"
+            }`}
+          >
+            <div className="flex min-w-0 items-center justify-end gap-0.5 overflow-hidden *:shrink-0">
+              <button
+                type="button"
+                aria-expanded={popup === "team"}
+                onClick={() => toggle("team")}
+                className={`mr-1 h-10 cursor-pointer rounded-xl px-3 text-sm font-medium whitespace-nowrap text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:bg-neutral-200 ${
+                  popup === "team" ? "bg-neutral-100" : ""
+                }`}
+              >
+                View all
+              </button>
+              <AgentFaces agents={agents} onAgent={onAgent} />
+              <Line />
+              {/* a small window has no space for the name; the RoomCards show it too */}
+              <span className="flex items-center text-sm font-medium whitespace-nowrap text-neutral-900 max-[1300px]:hidden">
+                <span className="px-3">{name}</span>
+                <Line />
+              </span>
+              {/* full view has one side only: straight from the front */}
+              {!full && (
+                <>
+                  <Tool
+                    icon={RotateCcw}
+                    label="View from the left"
+                    on={angle === 1}
+                    onClick={() => onAngle(1)}
+                  />
+                  <Tool
+                    icon={RotateCw}
+                    label="View from the right"
+                    on={angle === 0}
+                    onClick={() => onAngle(0)}
+                  />
+                  <Line />
+                </>
+              )}
+              <Tool
+                icon={Hand}
+                label="Move the room by dragging"
+                on={hand}
+                onClick={() => onHand(!hand)}
+              />
+              <Line />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-0.5">
             <Tool
-              icon={RotateCcw}
-              label="View from the left"
-              on={angle === 1}
-              onClick={() => onAngle(1)}
+              icon={full ? Minimize : Maximize}
+              label={full ? "Leave full view" : "Full view"}
+              onClick={() => onFull(!full)}
             />
             <Tool
-              icon={RotateCw}
-              label="View from the right"
-              on={angle === 0}
-              onClick={() => onAngle(0)}
+              icon={ZoomOut}
+              label="Zoom out"
+              onClick={() => onZoom("out")}
+            />
+            <Tool icon={ZoomIn} label="Zoom in" onClick={() => onZoom("in")} />
+            <Tool
+              icon={ImageIcon}
+              label="Change background"
+              expanded={popup === "backgrounds"}
+              onClick={() => toggle("backgrounds")}
             />
             <Line />
-          </>
-        )}
-        <Tool
-          icon={Hand}
-          label="Move the room by dragging"
-          on={hand}
-          onClick={() => onHand(!hand)}
-        />
-        <Tool icon={ZoomOut} label="Zoom out" onClick={() => onZoom("out")} />
-        <Tool icon={ZoomIn} label="Zoom in" onClick={() => onZoom("in")} />
-        <Tool
-          icon={full ? Minimize : Maximize}
-          label={full ? "Leave full view" : "Full view"}
-          onClick={() => onFull(!full)}
-        />
-        <Line />
-        <Tool
-          icon={ImageIcon}
-          label={`Change background (now ${background})`}
-          onClick={onBackground}
-        />
+            <Tool
+              icon={ChevronLeft}
+              label={wide ? "Show fewer tools" : "Show all tools"}
+              expanded={wide}
+              controls="more-tools"
+              turned={wide}
+              onClick={() => {
+                setPopup(null);
+                setWide(!wide);
+              }}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-const Line = () => <span className="mx-1 h-5 w-px bg-neutral-300" />;
+/** A small window above the bar. It can take the focus, so a click inside does not count as leaving. */
+const Popup = ({
+  title,
+  className,
+  children,
+}: {
+  title: string;
+  className: string;
+  children: ReactNode;
+}) => (
+  <section
+    aria-label={title}
+    tabIndex={-1}
+    className={`absolute bottom-full z-10 mb-3 origin-bottom rounded-3xl border border-neutral-300 bg-white p-3 outline-none transition duration-200 motion-reduce:transition-none starting:translate-y-2 starting:scale-[0.98] starting:opacity-0 ${className}`}
+  >
+    <h2 className="px-1.5 pt-0.5 pb-2 text-sm font-medium text-neutral-900">
+      {title}
+    </h2>
+    {children}
+  </section>
+);
 
-/** `on` marks a choice (angle, hand). Buttons without it just do something. */
+const Line = () => <span className="mx-1 h-5 w-px shrink-0 bg-neutral-300" />;
+
+/** `on` marks a choice (angle, hand), `expanded` a button that opens something. Others just do something. */
 function Tool({
   icon: Icon,
   label,
   on,
+  expanded,
+  controls,
+  turned,
   onClick,
 }: {
   icon: LucideIcon;
   label: string;
   on?: boolean;
+  expanded?: boolean;
+  /** id of what it opens */
+  controls?: string;
+  /** the icon points the other way */
+  turned?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -123,14 +238,19 @@ function Tool({
       title={label}
       aria-label={label}
       aria-pressed={on}
+      aria-expanded={expanded}
+      aria-controls={controls}
       onClick={onClick}
-      className={`grid size-9 cursor-pointer place-items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-1 ${
+      className={`grid size-9 cursor-pointer place-items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-inset ${
         on
-          ? "bg-neutral-900 text-white"
+          ? "bg-neutral-900 text-white focus-visible:ring-neutral-400"
           : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
       }`}
     >
-      <Icon className="size-[18px]" aria-hidden="true" />
+      <Icon
+        className={`size-[18px] transition-transform duration-400 motion-reduce:transition-none ${turned ? "rotate-180" : ""}`}
+        aria-hidden="true"
+      />
     </button>
   );
 }

@@ -12,7 +12,11 @@ import { NeutralToneMapping } from "three";
 import { useFullView } from "@/modules/shell/store";
 import { Agent } from "./Agent";
 import { AGENTS, type AgentId, type AgentLook } from "./agents";
-import { BACKGROUNDS, saveBackground, savedBackground } from "./backgrounds";
+import {
+  backgroundImage,
+  saveBackground,
+  savedBackground,
+} from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { MeetingModel } from "./MeetingModel";
 import { OfficeModel } from "./OfficeModel";
@@ -131,10 +135,9 @@ export default function OfficeCanvas({
     go("office");
     setCalled({ id, n: ++calls.current });
   };
-  const nextBackground = () => {
-    const next = (background + 1) % BACKGROUNDS.length;
-    setBackground(next);
-    saveBackground(next);
+  const changeBackground = (i: number) => {
+    setBackground(i);
+    saveBackground(i);
   };
 
   useEffect(() => {
@@ -157,11 +160,7 @@ export default function OfficeCanvas({
   return (
     <div
       className="relative h-full w-full bg-white bg-cover bg-center"
-      style={{
-        backgroundImage: background
-          ? `url(/backgrounds/${BACKGROUNDS[background].id}.webp)`
-          : undefined,
-      }}
+      style={{ backgroundImage: backgroundImage(background) }}
     >
       <Canvas
         orthographic
@@ -242,8 +241,8 @@ export default function OfficeCanvas({
         onZoom={(to) => setZoomTo((z) => ({ n: z.n + 1, to }))}
         hand={hand}
         onHand={setHand}
-        background={BACKGROUNDS[background].name}
-        onBackground={nextBackground}
+        background={background}
+        onBackground={changeBackground}
       />
 
       {selected && INFO[selected] && (

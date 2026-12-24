@@ -24,11 +24,16 @@ export type Gesture = {
   at: (t: number) => Moment;
 };
 
-export type AgentLook = {
-  id: AgentId;
+/** What the bar and the team list need to show someone. */
+export type Teammate = {
+  id: string;
   name: string;
   job: string;
   color: string;
+};
+
+export type AgentLook = Teammate & {
+  id: AgentId;
   place: Point;
   height: number;
   shoulder: Point;
@@ -164,4 +169,11 @@ export const AGENTS: AgentLook[] = [
       },
     ],
   },
+];
+
+/** Coming later, so they are only in the team list. Their bodies are ready in public/models/agents_soon.glb. */
+export const SOON: Teammate[] = [
+  { id: "dev", name: "Dev", job: "Engineer (SRE)", color: "#f6cf68" },
+  { id: "maya", name: "Maya", job: "Customer success", color: "#e8929c" },
+  { id: "simran", name: "Simran", job: "RevOps, finance", color: "#7fb9ac" },
 ];

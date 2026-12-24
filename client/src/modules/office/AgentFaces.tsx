@@ -1,13 +1,7 @@
-"use client";
-
-import { Plus } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
-import type { AgentLook } from "./agents";
+import { type AgentLook, SOON, type Teammate } from "./agents";
 
-const MOST = 4; // faces in the bar; everyone else is behind the + button
-
-/** The team in the bottom bar. The pictures come from infra/blender/build_agents.py. */
+/** The faces in the bottom bar. The pictures come from infra/blender/build_agents.py. */
 export function AgentFaces({
   agents,
   onAgent,
@@ -15,88 +9,82 @@ export function AgentFaces({
   agents: AgentLook[];
   onAgent: (agent: AgentLook) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const more = agents.slice(MOST);
+  return (
+    <div className="flex gap-1">
+      {agents.map((agent) => (
+        <button
+          key={agent.id}
+          type="button"
+          title={`${agent.name}, ${agent.job}`}
+          aria-label={`${agent.name}, ${agent.job}`}
+          onClick={() => onAgent(agent)}
+          className="group grid size-10 cursor-pointer place-items-center overflow-hidden rounded-lg border border-neutral-300 bg-white outline-none transition-colors hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:ring-1 focus-visible:ring-neutral-900"
+        >
+          <Face agent={agent} />
+        </button>
+      ))}
+    </div>
+  );
+}
 
+/** The whole team, opened with "View all": first who works in the office, then who is coming. */
+export function TeamList({
+  agents,
+  onAgent,
+}: {
+  agents: AgentLook[];
+  onAgent: (agent: AgentLook) => void;
+}) {
+  return (
+    <ul className="grid grid-cols-4 gap-1">
+      {agents.map((agent) => (
+        <li key={agent.id}>
+          <button
+            type="button"
+            onClick={() => onAgent(agent)}
+            className={`group cursor-pointer hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 ${card}`}
+          >
+            <Person agent={agent} />
+          </button>
+        </li>
+      ))}
+      {SOON.map((agent) => (
+        <li key={agent.id} className={card}>
+          <Person agent={agent} soon />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const card =
+  "flex w-full flex-col items-center rounded-2xl px-1 pt-2 pb-2.5 text-center outline-none transition-colors";
+
+function Person({ agent, soon }: { agent: Teammate; soon?: boolean }) {
   return (
     <>
-      <span className="px-3 text-sm font-medium text-neutral-900">Agents</span>
-      <div className="flex gap-1">
-        {agents.slice(0, MOST).map((agent) => (
-          <button
-            key={agent.id}
-            type="button"
-            title={`${agent.name}, ${agent.job}`}
-            aria-label={`${agent.name}, ${agent.job}`}
-            onClick={() => onAgent(agent)}
-            className={`group ${tile}`}
-          >
-            <Face agent={agent} />
-          </button>
-        ))}
-
-        {more.length > 0 && (
-          // biome-ignore lint/a11y/noStaticElementInteractions: only listens for Escape and for focus leaving
-          <div
-            className="relative"
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape" || !open) return;
-              e.stopPropagation(); // Escape also leaves full view
-              setOpen(false);
-            }}
-          >
-            <button
-              type="button"
-              title="More agents"
-              aria-label={`${more.length} more agents`}
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-              className={`${tile} text-neutral-600 hover:text-neutral-900`}
-            >
-              <Plus className="size-[18px]" aria-hidden="true" />
-            </button>
-            {open && (
-              <ul className="absolute bottom-full left-1/2 mb-3 max-h-72 w-56 -translate-x-1/2 overflow-y-auto rounded-2xl border border-neutral-300 bg-white p-1">
-                {more.map((agent) => (
-                  <li key={agent.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        onAgent(agent);
-                      }}
-                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl p-1.5 text-left outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
-                    >
-                      <span className="size-9 shrink-0 overflow-hidden rounded-lg border border-neutral-300 bg-white">
-                        <Face agent={agent} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-neutral-900">
-                          {agent.name}
-                        </span>
-                        <span className="block truncate text-xs text-neutral-500">
-                          {agent.job}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+      <span className="relative">
+        <span
+          className="block size-18 overflow-hidden rounded-2xl"
+          style={{ backgroundColor: `${agent.color}38` }} // the agent's own colour, very light
+        >
+          <Face agent={agent} />
+        </span>
+        {soon && (
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-neutral-200 bg-white px-2 text-[11px] leading-[18px] font-medium text-neutral-600">
+            Soon
+          </span>
         )}
-      </div>
+      </span>
+      <span className="mt-2.5 text-sm font-medium text-neutral-900">
+        {agent.name}
+      </span>
+      <span className="text-xs text-neutral-500">{agent.job}</span>
     </>
   );
 }
 
-const tile =
-  "grid size-10 cursor-pointer place-items-center overflow-hidden rounded-lg border border-neutral-300 bg-white outline-none transition-colors hover:border-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-1";
-
-const Face = ({ agent }: { agent: AgentLook }) => (
+const Face = ({ agent }: { agent: Teammate }) => (
   <Image
     src={`/agents/${agent.id}.webp`}
     alt=""

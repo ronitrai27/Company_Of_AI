@@ -1,10 +1,17 @@
-/** What is behind the rooms. The pictures are in public/backgrounds; all are light so the room stands out. */
+/** What is behind the rooms. The pictures are in public/backgrounds (most come from scripts/build-backgrounds.py);
+ *  all are light so the room stands out. The first one is plain white and has no picture. */
 export const BACKGROUNDS = [
   { id: "white", name: "White" },
   { id: "sky", name: "Sky" },
   { id: "sunrise", name: "Sunrise" },
-  { id: "hills", name: "Hills" },
+  { id: "lavender", name: "Lavender" },
+  { id: "lake", name: "Lake" },
+  { id: "dunes", name: "Dunes" },
+  { id: "aurora", name: "Aurora" },
 ] as const;
+
+export const backgroundImage = (i: number) =>
+  i ? `url(/backgrounds/${BACKGROUNDS[i].id}.webp)` : undefined;
 
 const KEY = "office-background";
 

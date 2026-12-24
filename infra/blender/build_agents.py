@@ -1,9 +1,12 @@
-"""Builds the four agents as clay characters and renders them for review.
+"""Builds the agents as clay characters and renders them for review.
 
-Run: blender -b -P infra/blender/build_agents.py -- <folder for the pictures> [glb|faces|lineup|iso|rox|riya|sara|karan ...]
+Run: blender -b -P infra/blender/build_agents.py -- <folder for the pictures> [glb|faces|lineup|soon|iso|<agent> ...]
 `faces` writes the small pictures for the toolbar: client/public/agents/<name>.webp, see-through background.
-`glb` writes client/public/models/agents.glb. It has no arms: the browser draws those, so that a hand can go
-anywhere (client/src/modules/office/arm.ts).
+With names behind it (`faces maya dev`) it only writes those.
+`glb` writes client/public/models/agents.glb, and agents_soon.glb for the ones who do not work in the office yet
+(the app does not load that file). They have no arms: the browser draws those, so that a hand can go anywhere
+(client/src/modules/office/arm.ts).
+`lineup` shows the agents in the office, `soon` the ones who are coming.
 
 Each body is made of simple balls and tubes that are melted together (remesh + smooth), so it looks like clay.
 Z is up and the characters look towards -Y. Sizes are in metres, the same as the office.
@@ -25,6 +28,12 @@ BODY_TRIS = 3000  # a whole character must stay under 8k (docs/SPECS.md §7)
 COLORS = {
     "rox": "#3F58DB", "riya": "#C3ABF0", "sara": "#F5866D", "karan": "#A9C584",
     "tie": "#F3B844", "blush": "#EE9CC4", "headphones": "#FBF6EC", "glasses": "#2A2A30", "eye": "#141217",
+    "maya": "#E8929C", "dev": "#F6CF68", "simran": "#7FB9AC", "headset": "#3A3A40",
+}
+# Signs with more than one colour are painted per face, so each sign stays one mesh with one material.
+PAINT = {
+    "blue": "#4C82E8", "red": "#E5604F", "yellow": "#F7C544", "green": "#4FAE6C",
+    "cream": "#F6EEDC", "grey": "#55555E",
 }
 
 
@@ -40,7 +49,12 @@ def material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    b.inputs["Base Color"].default_value = linear(COLORS[name])
+    if name == "painted":
+        paint = m.node_tree.nodes.new("ShaderNodeVertexColor")
+        paint.layer_name = "Color"
+        m.node_tree.links.new(paint.outputs["Color"], b.inputs["Base Color"])
+    else:
+        b.inputs["Base Color"].default_value = linear(COLORS[name])
     b.inputs["Roughness"].default_value = 0.15 if name == "eye" else 0.75
     return m
 
@@ -58,6 +72,17 @@ def new_object(bm, name, mat, smooth=True):
     return ob
 
 
+def painted(bm, name, color, smooth=True):
+    """Like new_object, in a PAINT colour. `color` can also be a function: middle of a face -> colour name."""
+    ob = new_object(bm, name, "painted", smooth)
+    layer = ob.data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    for p in ob.data.polygons:
+        rgba = linear(PAINT[color(p.center) if callable(color) else color])
+        for i in p.loop_indices:
+            layer.data[i].color = rgba
+    return ob
+
+
 def ball(pos, r, segs=24):
     """An egg: `r` is one size or (x, y, z)."""
     r = (r, r, r) if isinstance(r, (int, float)) else r
@@ -65,6 +90,29 @@ def ball(pos, r, segs=24):
     bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=segs // 2 + 2, radius=1)
     for v in bm.verts:
         v.co = Vector((v.co.x * r[0], v.co.y * r[1], v.co.z * r[2])) + Vector(pos)
+    return bm
+
+
+def pillow(pos, r, square=4, segs=48):
+    """A ball pushed towards a box: `square` 2 is a ball, higher has flatter sides."""
+    bm = ball((0, 0, 0), 1, segs)
+    for v in bm.verts:
+        v.co /= sum(abs(c) ** square for c in v.co) ** (1 / square)
+        v.co = Vector((v.co.x * r[0], v.co.y * r[1], v.co.z * r[2])) + Vector(pos)
+    return bm
+
+
+def slab(pos, size, corner):
+    """A flat plate with round corners, facing +Z. size: (width, height, thickness)."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    upright = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 1e-6]
+    bmesh.ops.bevel(bm, geom=upright, offset=corner, segments=4, affect="EDGES", profile=0.5)
+    rim = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+    bmesh.ops.bevel(bm, geom=rim, offset=size[2] * 0.3, segments=2, affect="EDGES", profile=0.5)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(pos))
     return bm
 
 
@@ -213,7 +261,7 @@ def arm(who, side, points):
     clay(f"{who}_arm", who, [tube([(side * x, y, z, r) for x, y, z, r in points], 16, 6)], 560, 0.01, 6)
 
 
-# ---------- the four agents: one soft shape, two eyes, and one sign that says who it is ----------
+# ---------- the agents: one soft shape, two eyes, and one sign that says who it is ----------
 def rox():
     """Manager: the biggest. Sign: a tie."""
     feet("rox", 0.26, (0.155, 0.19, 0.07))
@@ -285,7 +333,100 @@ def karan():
     new_object(tube([(*lens(x, 0.69 + 0.008 * (x == 0)), 0.0105) for x in (-0.03, 0, 0.03)], 8, 3), "karan_glasses", "glasses")
 
 
+def maya():
+    """Customer success: a soft bean, one side higher. Sign: a headset with a microphone."""
+    feet("maya", 0.25, (0.15, 0.18, 0.066))
+    skin = Skin(clay("maya_body", "maya", [
+        ball((0, 0, 0.46), (0.57, 0.42, 0.375), 40),
+        ball((-0.2, 0, 0.555), (0.4, 0.385, 0.4), 40),
+        ball((0.2, 0, 0.69), (0.38, 0.375, 0.42), 40),
+    ], BODY_TRIS, 0.014, 40))
+    for s in (-1, 1):
+        arm("maya", s, [(0.47, -0.1, 0.53, 0.065), (0.45, -0.28, 0.45, 0.092), (0.32, -0.4, 0.385, 0.105)])
+    skin.eyes("maya", (-0.09, 0.72), (0.22, 0.81), 0.034)
+    ear = Vector((0.535, -0.1, 0.8))
+    pad = new_object(ball((0, 0, 0), (0.05, 0.085, 0.095), 20), "maya_headset", "headset")
+    pad.location, pad.rotation_euler = ear, (0, math.radians(-14), math.radians(-14))
+    mic = skin.at(0.37, 0.645, 0.045)[0]
+    bend = skin.at(0.47, 0.67, 0.05)[0]
+    new_object(tube([(*(ear + Vector((0, -0.06, -0.05))), 0.014), (*bend, 0.013), (*mic, 0.013)], 8, 6), "maya_headset", "headset")
+    new_object(ball(mic, (0.04, 0.028, 0.028), 14), "maya_headset", "headset")
+
+
+def dev():
+    """Engineer (SRE): a soft cube. Sign: a cap in four colours with a propeller."""
+    feet("dev", 0.27, (0.155, 0.18, 0.066))
+    skin = Skin(clay("dev_body", "dev", [pillow((0, 0, 0.585), (0.54, 0.4, 0.5), 3.6)], BODY_TRIS))
+    for s in (-1, 1):
+        arm("dev", s, [(0.46, -0.1, 0.53, 0.065), (0.45, -0.28, 0.45, 0.092), (0.33, -0.4, 0.385, 0.105)])
+    skin.eyes("dev", (-0.18, 0.8), (0.18, 0.8), 0.036)
+
+    def panel(p):  # eight panels, four colours
+        return ("blue", "red", "yellow", "green")[int((math.atan2(p.y, p.x) % math.tau) / (math.tau / 8)) % 4]
+
+    wide, deep, high, segs = 0.36, 0.32, 0.26, 32
+    dome = bmesh.new()
+    rings = [[dome.verts.new((wide * math.cos(t) * math.cos(a), deep * math.cos(t) * math.sin(a), high * math.sin(t)))
+              for a in (math.tau * k / segs for k in range(segs))] for t in (math.radians(d) for d in (-20, 0, 20, 40, 60, 80))]
+    for a, b in pairwise(rings):
+        for k in range(segs):
+            dome.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    dome.faces.new(rings[-1])
+    peak = bmesh.new()  # a short, slightly drooping peak in front
+    rows = []
+    for k in range(17):
+        a = math.radians(200 + 140 * k / 16)
+        out = 0.03 + 0.15 * math.sin(math.pi * k / 16) ** 0.7
+        rows.append([peak.verts.new(((wide + out * f * 0.55) * math.cos(a), (deep + out * f) * math.sin(a), 0.012 - 0.3 * out * f * f)) for f in (0, 0.35, 0.7, 1)])
+    for a, b in pairwise(rows):
+        for k in range(3):
+            peak.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
+    bmesh.ops.solidify(peak, geom=peak.faces[:], thickness=0.022)
+    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
+    band = [(wide * 1.005 * math.cos(a), deep * 1.005 * math.sin(a), 0, 0.017) for a in (math.tau * k / 36 for k in range(37))]
+    blades = []
+    for side, color in ((1, "red"), (-1, "yellow")):
+        blade = ball((0, 0, 0), (0.105, 0.042, 0.012), 16)
+        bmesh.ops.rotate(blade, verts=blade.verts, matrix=Matrix.Rotation(side * math.radians(24), 3, "X"))
+        bmesh.ops.translate(blade, verts=blade.verts, vec=(side * 0.105, 0, high + 0.085))
+        blades.append((blade, color))
+    parts = [(dome, panel), (peak, "blue"), (tube(band, 8, 1), "blue"),
+             (tube([(0, 0, high - 0.02, 0.014), (0, 0, high + 0.085, 0.012)], 8, 2), "blue"),
+             (ball((0, 0, high + 0.09), 0.027, 12), "green"), *blades]
+    on_head = Matrix.Translation((0, -0.04, 1.075)) @ Matrix.Rotation(math.radians(2), 4, "Y") @ Matrix.Rotation(math.radians(4), 4, "X")
+    for bm, color in parts:
+        painted(bm, "dev_cap", color).data.transform(on_head)
+
+
+def simran():
+    """RevOps and finance: a tall egg. Sign: a calculator in her left hand."""
+    feet("simran", 0.23, (0.145, 0.175, 0.066))
+    skin = Skin(clay("simran_body", "simran", [
+        lathe([(0.08, 0.2), (0.13, 0.33), (0.25, 0.46), (0.42, 0.52), (0.6, 0.515), (0.78, 0.468), (0.94, 0.38), (1.06, 0.265), (1.13, 0.15), (1.16, 0.03)], 0.8),
+    ], BODY_TRIS))
+    arm("simran", -1, [(0.44, -0.1, 0.55, 0.062), (0.43, -0.28, 0.46, 0.09), (0.31, -0.4, 0.39, 0.102)])
+    arm("simran", 1, [(0.45, -0.1, 0.55, 0.062), (0.49, -0.29, 0.45, 0.09), (0.4, -0.46, 0.42, 0.1)])
+    skin.eyes("simran", (-0.155, 0.87), (0.155, 0.87), 0.034)
+
+    pos, normal = skin.at(0.255, 0.545, 0.06)
+    held = Matrix.Translation(pos) @ normal.to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(math.radians(-12), 4, "Z")
+    parts = [(slab((0, 0, 0), (0.22, 0.29, 0.05), 0.035), "cream"), (slab((0, 0.08, 0.024), (0.155, 0.07, 0.014), 0.012), "grey")]
+    parts += [(ball((x, y, 0.024), (0.028, 0.028, 0.014), 12), "grey") for x in (-0.045, 0.045) for y in (-0.015, -0.09)]
+    for bm, color in parts:
+        painted(bm, "simran_calculator", color).data.transform(held)
+
+
+# name: (build it, x in the line-up picture, height)
 AGENTS = {"rox": (rox, -1.62, 1.28), "riya": (riya, -0.45, 1.44), "sara": (sara, 0.62, 1.16), "karan": (karan, 1.72, 1.18)}
+SOON = {"maya": (maya, -1.4, 1.11), "dev": (dev, 0, 1.38), "simran": (simran, 1.35, 1.16)}  # not in the office yet
+EVERYONE = AGENTS | SOON
+
+
+def show_only(names):
+    for who in EVERYONE:
+        for ob in bpy.data.objects[who].children:
+            ob.hide_render = who not in names
 
 
 # ---------- pictures ----------
@@ -342,10 +483,11 @@ def render(path, eye, look, width, size):
 
 
 # what the toolbar pictures show: (height of the middle, width of the picture)
-FACES = {"rox": (0.85, 1.02), "riya": (0.98, 0.95), "sara": (0.69, 1.12), "karan": (0.79, 0.8)}
+FACES = {"rox": (0.85, 1.02), "riya": (0.98, 0.95), "sara": (0.69, 1.12), "karan": (0.79, 0.8),
+         "maya": (0.68, 1.22), "dev": (0.89, 1.26), "simran": (0.72, 1.12)}
 
 
-def faces():
+def faces(names):
     folder = REPO / "client/public/agents"
     folder.mkdir(exist_ok=True)
     s = bpy.context.scene
@@ -356,18 +498,19 @@ def faces():
     # white headphones cannot be seen on the white buttons
     nodes = material("headphones").node_tree.nodes
     next(n for n in nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = linear("#A9AFBF")
-    for who, (z, width) in FACES.items():
-        for other in AGENTS:
-            root = bpy.data.objects[other]
-            root.location.x = 0
-            for ob in root.children:
-                ob.hide_render = other != who or "_arm" in ob.name  # only the face
+    for who in names:
+        z, width = FACES[who]
+        bpy.data.objects[who].location.x = 0
+        show_only([who])
+        for ob in bpy.data.objects[who].children:
+            ob.hide_render = "_arm" in ob.name  # only the face
         render(folder / f"{who}.webp", (0, -8, z + 0.5), (0, 0, z), width, (160, 160))
 
 
-def export():
+def export(names, file):
     """One .glb: agent > body, eyes, feet and sign. Turning is baked in, so "up" is up for every part."""
-    for who in AGENTS:
+    bpy.ops.object.select_all(action="DESELECT")
+    for who in names:
         root = bpy.data.objects[who]
         root.location.x = 0
         signs = []
@@ -384,16 +527,18 @@ def export():
             with bpy.context.temp_override(active_object=signs[0], selected_editable_objects=signs):
                 bpy.ops.object.join()
         signs[0].name = f"{who}_sign"
-    out = REPO / "client/public/models/agents.glb"
-    bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_apply=True, export_yup=True, export_texcoords=False)
-    print(f"AGENT file: {out.stat().st_size // 1024} KB", flush=True)
+        for ob in (root, *root.children):
+            ob.select_set(True)
+    out = REPO / "client/public/models" / file
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_texcoords=False)
+    print(f"AGENT {file}: {out.stat().st_size // 1024} KB", flush=True)
 
 
 def main():
     out, *want = sys.argv[sys.argv.index("--") + 1 :]
     out = Path(out)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for name, (build, x, _) in AGENTS.items():
+    for name, (build, x, _) in EVERYONE.items():
         before = set(bpy.data.objects)
         build()
         root = bpy.data.objects.new(name, None)
@@ -409,18 +554,25 @@ def main():
         print(f"AGENT {name}: {tris} triangles", flush=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(REPO / "infra/blender/agents.blend"), compress=True)
     if "glb" in want:
-        export()
+        export(AGENTS, "agents.glb")
+        export(SOON, "agents_soon.glb")
         return
     light_and_floor()
+    named = [who for who in EVERYONE if who in want]
     if "faces" in want:
-        faces()
-    if "lineup" in want:
-        render(out / "agents_lineup.png", (0, -10, 1.3), (0.05, 0, 0.7), 4.7, (1200, 600))
+        faces(named or list(EVERYONE))
+        return
+    for picture, names in (("lineup", AGENTS), ("soon", SOON)):
+        if picture in want:
+            show_only(names)
+            render(out / f"agents_{picture}.png", (0, -10, 1.3), (0.05, 0, 0.7), 4.7, (1200, 600))
     if "iso" in want:
+        show_only(AGENTS)
         render(out / "agents_iso.png", (7, -7, 6.5), (0.1, 0, 0.65), 4.8, (900, 540))
-    for name, (_, x, h) in AGENTS.items():
-        if name in want:
-            render(out / f"agents_{name}.png", (x + 3.5, -9, 2.4), (x, 0, h * 0.5), h * 1.25, (800, 800))
+    for who in named:
+        _, x, h = EVERYONE[who]
+        show_only([who])
+        render(out / f"agents_{who}.png", (x + 3.5, -9, 2.4), (x, 0, h * 0.5), h * 1.25, (800, 800))
 
 
 main()
