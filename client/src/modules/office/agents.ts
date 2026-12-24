@@ -1,0 +1,167 @@
+// Who works in the office: where they stand, how they hold their arms, and what they do when clicked.
+// The bodies come from infra/blender/build_agents.py. Sizes are in metres, y is up, z is towards their front.
+import type { ArmPose, ArmSize, Point } from "./arm";
+
+export type AgentId = "rox" | "riya" | "sara" | "karan";
+
+/** One moment of a gesture. Everything left out stays as it is at rest. */
+export type Moment = {
+  left?: ArmPose;
+  right?: ArmPose;
+  jump?: number;
+  lean?: number; // to the side, in radians
+  nod?: number; // forward, in radians
+  stretch?: number; // 0.1 = 10% taller and a little thinner
+  thumb?: number; // 0 hidden, 1 out
+  wink?: boolean;
+  smile?: number; // 1 = happy, half-closed eyes
+};
+
+/** `at(t)`: the moment `t` seconds after the click. Moving in and out of it is done for you. */
+export type Gesture = {
+  name: string;
+  seconds: number;
+  at: (t: number) => Moment;
+};
+
+export type AgentLook = {
+  id: AgentId;
+  name: string;
+  job: string;
+  color: string;
+  place: Point;
+  height: number;
+  shoulder: Point;
+  arm: ArmSize;
+  rest: ArmPose;
+  /** clicking again plays the next one */
+  gestures: Gesture[];
+};
+
+const wave = (t: number, perSecond: number) =>
+  Math.sin(t * perSecond * Math.PI * 2);
+/** Little hops, always at or above the ground. */
+const hops = (t: number, perSecond: number, high: number) =>
+  Math.abs(Math.sin(t * perSecond * Math.PI)) * high;
+
+export const AGENTS: AgentLook[] = [
+  {
+    id: "rox",
+    name: "ROX",
+    job: "Manager",
+    color: "#3f58db",
+    place: [7.55, 0, -1.9],
+    height: 1.29,
+    shoulder: [0.45, 0.74, 0.06],
+    arm: [0.075, 0.1, 0.115],
+    rest: { elbow: [0.46, 0.55, 0.32], hand: [0.14, 0.43, 0.5] }, // hands folded
+    gestures: [
+      {
+        name: "thumbs up",
+        seconds: 2.2,
+        at: (t) => ({
+          left: {
+            // the arm points sideways, so the thumb clearly stands up from it
+            elbow: [0.7, 0.7 + hops(t, 1.6, 0.03), 0.24],
+            hand: [0.9, 0.84 + hops(t, 1.6, 0.06), 0.38],
+          },
+          thumb: 1,
+          wink: t > 0.7 && t < 1.15,
+          lean: -0.05,
+          stretch: 0.03,
+        }),
+      },
+    ],
+  },
+  {
+    id: "riya",
+    name: "Riya",
+    job: "Product manager",
+    color: "#c3abf0",
+    place: [-1.5, 0, -3.5],
+    height: 1.44,
+    shoulder: [0.33, 0.63, 0.1],
+    arm: [0.055, 0.078, 0.088],
+    rest: { elbow: [0.27, 0.5, 0.29], hand: [0.1, 0.435, 0.375] },
+    gestures: [
+      {
+        name: "wave",
+        seconds: 2.4,
+        at: (t) => ({
+          left: {
+            elbow: [0.46, 0.72, 0.16],
+            hand: [0.52 + wave(t, 1.6) * 0.1, 0.98, 0.2],
+          },
+          lean: 0.05 + wave(t, 0.8) * 0.03,
+          smile: 1,
+        }),
+      },
+    ],
+  },
+  {
+    id: "sara",
+    name: "Sara",
+    job: "GTM",
+    color: "#f5866d",
+    place: [0.2, 0, 4],
+    height: 1.15,
+    shoulder: [0.42, 0.58, 0.08],
+    arm: [0.06, 0.085, 0.095],
+    rest: { elbow: [0.42, 0.48, 0.27], hand: [0.28, 0.42, 0.385] },
+    gestures: [
+      {
+        name: "listens to her headphones",
+        seconds: 2.8,
+        at: (t) => ({
+          // her head is tilted, so one hand is higher
+          left: { elbow: [0.66, 0.62, 0.16], hand: [0.55, 0.83, 0.12] },
+          right: { elbow: [0.68, 0.5, 0.18], hand: [0.6, 0.69, 0.12] },
+          lean: wave(t, 1) * 0.11,
+          stretch: -hops(t, 2, 0.05),
+          smile: 1,
+        }),
+      },
+      {
+        name: "big wave",
+        seconds: 2.4,
+        at: (t) => ({
+          left: {
+            elbow: [0.6, 0.66, 0.12],
+            hand: [0.72 + wave(t, 2.2) * 0.13, 0.95, 0.16],
+          },
+          jump: hops(t, 2.2, 0.06),
+          lean: wave(t, 1.1) * 0.05,
+        }),
+      },
+    ],
+  },
+  {
+    id: "karan",
+    name: "Karan",
+    job: "Researcher",
+    color: "#a9c584",
+    place: [-2.7, 0, -1.2],
+    height: 1.17,
+    shoulder: [0.32, 0.5, 0.08],
+    arm: [0.05, 0.07, 0.08],
+    rest: { elbow: [0.33, 0.4, 0.21], hand: [0.23, 0.335, 0.31] },
+    gestures: [
+      {
+        name: "yes!!",
+        seconds: 2.1,
+        at: (t) => {
+          const up: ArmPose = {
+            elbow: [0.5, 0.68, 0.1],
+            hand: [0.5 + wave(t, 3) * 0.03, 1.02, 0.12],
+          };
+          return {
+            left: up,
+            right: up,
+            jump: hops(t, 1.9, 0.24),
+            stretch: hops(t, 1.9, 0.08),
+          };
+        },
+      },
+    ],
+  },
+];

@@ -10,6 +10,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
 import { useFullView } from "@/modules/shell/store";
+import { Agent } from "./Agent";
+import { AGENTS, type AgentId, type AgentLook } from "./agents";
 import { BACKGROUNDS, saveBackground, savedBackground } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { MeetingModel } from "./MeetingModel";
@@ -101,11 +103,14 @@ export default function OfficeCanvas({
   const [hand, setHand] = useState(false); // dragging moves the room, and clicks do nothing
   const [background, setBackground] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
+  const calls = useRef(0);
   const [showStats, setShowStats] = useState(false);
   const [blockout, setBlockout] = useState(false); // ?blockout shows the old code-built room
 
   // doors move between rooms: the office's Meeting room door, the meeting room's glass door
   const go = (r: RoomId) => {
+    setCalled(null);
     setSelected(null);
     setRoom(r);
   };
@@ -116,6 +121,16 @@ export default function OfficeCanvas({
     else setSelected(id);
   };
 
+  /** An agent was clicked: it answers with its gesture, unless we are dragging the room. */
+  const greet = () => {
+    if (!hand) setSelected(null);
+    return !hand;
+  };
+  /** A face in the bar was clicked. Later this opens the agent's side sheet; for now the agent greets us. */
+  const callAgent = ({ id }: AgentLook) => {
+    go("office");
+    setCalled({ id, n: ++calls.current });
+  };
   const nextBackground = () => {
     const next = (background + 1) % BACKGROUNDS.length;
     setBackground(next);
@@ -165,7 +180,7 @@ export default function OfficeCanvas({
       >
         <hemisphereLight args={["#ffffff", "#e9ddcc", 1.25]} />
         <directionalLight position={[6, 12, 8]} intensity={1.5} />
-        <ambientLight intensity={0.2} />
+        <ambientLight intensity={0.8} />
 
         {blockout ? (
           <>
@@ -183,10 +198,20 @@ export default function OfficeCanvas({
             />
           </>
         ) : (
-          // baked Blender model: lighting is in the textures, the lights above only touch the padlock
+          // baked Blender model: lighting is in the textures, the lights above only touch the agents and the padlock
           <Suspense fallback={<Waiting onReady={onReady} />}>
             {room === "office" ? (
-              <OfficeModel onSelect={select} />
+              <>
+                <OfficeModel onSelect={select} />
+                {AGENTS.map((look) => (
+                  <Agent
+                    key={look.id}
+                    look={look}
+                    onGreet={greet}
+                    called={called?.id === look.id ? called.n : 0}
+                  />
+                ))}
+              </>
             ) : (
               <MeetingModel onSelect={select} />
             )}
@@ -207,6 +232,8 @@ export default function OfficeCanvas({
 
       <RoomCards room={room} stacked={full} onRoom={go} />
       <ViewControls
+        agents={AGENTS}
+        onAgent={callAgent}
         name={ROOMS[room].name}
         angle={angle}
         full={full}

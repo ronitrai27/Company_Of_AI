@@ -9,10 +9,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { AgentFaces } from "./AgentFaces";
+import type { AgentLook } from "./agents";
 import type { ZoomTo } from "./Camera";
 
-/** The floating bar under the office: the room we are in, from which side, how close, what is behind. */
+/** The floating bar under the office: the team, the room we are in, from which side, how close, what is behind. */
 export default function ViewControls({
+  agents,
+  onAgent,
   name,
   angle,
   full,
@@ -24,6 +28,9 @@ export default function ViewControls({
   background,
   onBackground,
 }: {
+  agents: AgentLook[];
+  onAgent: (agent: AgentLook) => void;
+  /** of the room */
   name: string;
   angle: number;
   full: boolean;
@@ -38,16 +45,22 @@ export default function ViewControls({
   onBackground: () => void;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-2">
+    // in a small window the bar moves left, so it does not cover the RoomCards
+    <div
+      className={`pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-2 ${full ? "" : "max-[1500px]:pr-66"}`}
+    >
       <div
         role="toolbar"
         aria-label="Office view"
         className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-neutral-300 bg-white/90 p-1 backdrop-blur"
       >
-        <span className="px-3 text-sm font-medium whitespace-nowrap text-neutral-900">
-          {name}
-        </span>
+        <AgentFaces agents={agents} onAgent={onAgent} />
         <Line />
+        {/* a small window has no space for the name; the RoomCards show it too */}
+        <span className="flex items-center text-sm font-medium whitespace-nowrap text-neutral-900 max-[1300px]:hidden">
+          <span className="px-3">{name}</span>
+          <Line />
+        </span>
         {/* full view has one side only: straight from the front */}
         {!full && (
           <>

@@ -31,6 +31,7 @@ export function Label({
     const dotEl = document.createElement("span");
     dotEl.className = "h-2 w-2 rounded-full";
     dotEl.style.background = dot;
+    d.style.display = "none"; // until the first frame knows where it goes
     d.append(dotEl, document.createTextNode(text));
     return d;
   }, [text, dot]);
