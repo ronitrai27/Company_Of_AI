@@ -10,7 +10,9 @@ import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Group, MeshBasicMaterial } from "three";
 import { useBakedMeshes, useCutaway } from "./baked";
+import { Clock } from "./Clock";
 import { Label } from "./Label";
+import { usePlan } from "./plan";
 import {
   canvasTexture,
   drawDoorSign,
@@ -45,7 +47,7 @@ const OBJECTS: Record<
 > = {
   obj_plan: {
     id: "plan",
-    label: { text: "Plan", dot: "#e0523f", at: [0.05, 3.05, WALL_Z + 0.2] },
+    label: { text: "Plan", dot: "#e0523f", at: [0.85, 2.98, WALL_Z + 0.2] },
   },
   obj_notice: {
     id: "notice",
@@ -139,10 +141,16 @@ export function OfficeModel({
 }
 
 function Boards() {
-  const plan = useMemo(() => canvasTexture(1100, 600, drawPlanBoard), []);
+  const current = usePlan((s) => s.plan);
+  const plan = useMemo(
+    () => canvasTexture(1100, 600, drawPlanBoard(current)),
+    [current],
+  );
+  useEffect(() => () => plan.dispose(), [plan]); // free the old picture
   const notice = useMemo(() => canvasTexture(520, 470, drawNoticeBoard), []);
   return (
     <>
+      <Clock position={[-0.55, 3.02, WALL_Z]} />
       <mesh position={[-0.55, 1.8, WALL_Z + 0.082]}>
         <planeGeometry args={[3.26, 1.81]} />
         <meshBasicMaterial map={plan} toneMapped={false} />

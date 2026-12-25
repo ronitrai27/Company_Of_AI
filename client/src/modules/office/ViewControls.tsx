@@ -17,8 +17,8 @@ import type { AgentLook } from "./agents";
 import { BackgroundList } from "./BackgroundList";
 import type { ZoomTo } from "./Camera";
 
-/** The floating bar under the office. Closed it is only decor, full view, zoom and background; the arrow slides
- *  out the rest: the team, the room we are in, from which side, and moving. */
+/** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
+ *  out the rest: the team, the room we are in, from which side, moving and decor. */
 export default function ViewControls({
   agents,
   onAgent,
@@ -155,29 +155,29 @@ export default function ViewControls({
                 onClick={() => onHand(!hand)}
               />
               <Line />
+              {/* with its name, so people find out that the office can be changed */}
+              <button
+                type="button"
+                title="Change plants, paintings and furniture"
+                aria-expanded={decor}
+                onClick={() => {
+                  setPopup(null);
+                  onDecor();
+                }}
+                className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-inset ${
+                  decor
+                    ? "bg-neutral-900 text-white focus-visible:ring-neutral-400"
+                    : "text-neutral-900 hover:bg-neutral-100"
+                }`}
+              >
+                <Sofa className="size-[18px]" aria-hidden="true" />
+                Decor
+              </button>
+              <Line />
             </div>
           </div>
 
           <div className="flex items-center gap-0.5">
-            {/* with its name, so people find out that the office can be changed */}
-            <button
-              type="button"
-              title="Change plants, paintings and furniture"
-              aria-expanded={decor}
-              onClick={() => {
-                setPopup(null);
-                onDecor();
-              }}
-              className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-inset ${
-                decor
-                  ? "bg-neutral-900 text-white focus-visible:ring-neutral-400"
-                  : "text-neutral-900 hover:bg-neutral-100"
-              }`}
-            >
-              <Sofa className="size-[18px]" aria-hidden="true" />
-              Decor
-            </button>
-            <Line />
             <Tool
               icon={full ? Minimize : Maximize}
               label={full ? "Leave full view" : "Full view"}

@@ -1,6 +1,7 @@
 // Text and drawings on the boards are painted once onto a 2D canvas and used as a texture.
 // Cheaper than 3D text, and later the same function can paint real data (the agents' plan).
 import { CanvasTexture, SRGBColorSpace } from "three";
+import type { Plan } from "./plan";
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -57,77 +58,226 @@ function sticky(
   ctx.restore();
 }
 
-/** Whiteboard: the week's plan as a little flow. */
-export const drawPlanBoard: Draw = (ctx, w, h) => {
-  ctx.fillStyle = "#fbfbfa";
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = "#2f3a4a";
-  ctx.fillStyle = "#2f3a4a";
-  ctx.lineWidth = 4;
-  ctx.font = `700 46px ${HAND}`;
-  ctx.fillText("Week 1 plan", 40, 70);
-  ctx.beginPath();
-  ctx.moveTo(40, 86);
-  ctx.lineTo(330, 82);
-  ctx.stroke();
+/** Cuts a line that is too long for its place, ending it with "...". */
+function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  if (ctx.measureText(text).width <= width) return text;
+  let cut = text;
+  while (cut && ctx.measureText(`${cut}...`).width > width)
+    cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}...`;
+}
 
-  const boxes: [number, number, string][] = [
-    [60, 150, "Research"],
-    [330, 150, "Outreach"],
-    [600, 150, "Launch"],
-  ];
-  ctx.font = `600 30px ${HAND}`;
-  boxes.forEach(([x, y, label], i) => {
-    roundRect(ctx, x, y, 200, 90, 14);
+const NOTES = [
+  { color: "#ffe27a", x: 900, y: 120, tilt: 0.06 },
+  { color: "#ffc2d1", x: 905, y: 300, tilt: -0.05 },
+  { color: "#bfe3ff", x: 905, y: 470, tilt: 0.04 },
+];
+
+/** Whiteboard: paints a plan (plan.ts). What does not fit is counted, not squeezed in. */
+export const drawPlanBoard =
+  (plan: Plan): Draw =>
+  (ctx, w, h) => {
+    ctx.fillStyle = "#fbfbfa";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#2f3a4a";
+    ctx.fillStyle = "#2f3a4a";
+    ctx.lineWidth = 4;
+    ctx.font = `700 46px ${HAND}`;
+    const title = fit(ctx, plan.title, 740);
+    ctx.fillText(title, 40, 70);
+    ctx.beginPath();
+    ctx.moveTo(40, 86);
+    ctx.lineTo(40 + ctx.measureText(title).width, 82);
     ctx.stroke();
-    ctx.fillText(label, x + 28, y + 56);
-    if (i < boxes.length - 1) {
-      ctx.beginPath();
-      ctx.moveTo(x + 210, y + 45);
-      ctx.lineTo(x + 262, y + 45);
-      ctx.lineTo(x + 248, y + 33);
-      ctx.moveTo(x + 262, y + 45);
-      ctx.lineTo(x + 248, y + 57);
-      ctx.stroke();
-    }
-  });
 
-  // checklist
-  ctx.font = `500 28px ${HAND}`;
-  const items: [string, boolean][] = [
-    ["20 dentist leads, Pune", true],
-    ["Cold email draft", true],
-    ["Landing page v1", false],
-    ["Book 3 demo calls", false],
+    const steps = plan.steps.slice(0, 3);
+    ctx.font = `600 30px ${HAND}`;
+    steps.forEach((label, i) => {
+      const x = 60 + i * 270;
+      roundRect(ctx, x, 150, 200, 90, 14);
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillText(fit(ctx, label, 176), x + 100, 206);
+      ctx.textAlign = "start";
+      if (i < steps.length - 1) {
+        ctx.beginPath();
+        ctx.moveTo(x + 210, 195);
+        ctx.lineTo(x + 262, 195);
+        ctx.lineTo(x + 248, 183);
+        ctx.moveTo(x + 262, 195);
+        ctx.lineTo(x + 248, 207);
+        ctx.stroke();
+      }
+    });
+
+    // checklist
+    ctx.font = `500 28px ${HAND}`;
+    const shown = plan.tasks.length > 5 ? 4 : plan.tasks.length;
+    plan.tasks.slice(0, shown).forEach(({ text, done }, i) => {
+      const y = 312 + i * 46;
+      ctx.strokeRect(60, y - 24, 26, 26);
+      if (done) {
+        ctx.strokeStyle = "#2e9d5b";
+        ctx.beginPath();
+        ctx.moveTo(64, y - 10);
+        ctx.lineTo(72, y - 2);
+        ctx.lineTo(90, y - 26);
+        ctx.stroke();
+        ctx.strokeStyle = "#2f3a4a";
+      }
+      ctx.fillText(fit(ctx, text, 450), 104, y);
+    });
+    if (plan.tasks.length > shown)
+      ctx.fillText(
+        `+ ${plan.tasks.length - shown} more`,
+        104,
+        312 + shown * 46,
+      );
+
+    // red marker circle + deadline
+    if (plan.due) {
+      ctx.strokeStyle = "#e0523f";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(700, 390, 130, 46, -0.05, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#e0523f";
+      ctx.font = `700 30px ${HAND}`;
+      ctx.textAlign = "center";
+      ctx.fillText(fit(ctx, `Due: ${plan.due}`, 220), 700, 400);
+      ctx.textAlign = "start";
+    }
+
+    plan.notes.slice(0, NOTES.length).forEach((text, i) => {
+      const { x, y, color, tilt } = NOTES[i];
+      // two short lines: the first half of the words, then the rest
+      const words = text.split(" ");
+      const half = Math.ceil(words.length / 2);
+      ctx.font = `600 22px ${HAND}`;
+      const lines = [words.slice(0, half), words.slice(half)]
+        .map((l) => fit(ctx, l.join(" "), 128))
+        .filter(Boolean);
+      sticky(ctx, x, y, color, lines, tilt);
+    });
+  };
+
+// Which of the seven bars light up for each digit: top, upper right, lower right, bottom,
+// lower left, upper left, middle.
+const SEGMENTS = [
+  "1111110",
+  "0110000",
+  "1101101",
+  "1111001",
+  "0110011",
+  "1011011",
+  "1011111",
+  "1110000",
+  "1111111",
+  "1111011",
+];
+
+/** One LED digit. The unlit bars stay faintly visible, as on a real clock. */
+function digit(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  value: number | null,
+) {
+  const [w, h, t] = [74, 144, 22];
+  const half = h / 2;
+  // centre line of each bar: from, to
+  const bars: [number, number, number, number][] = [
+    [0, 0, w, 0],
+    [w, 0, w, half],
+    [w, half, w, h],
+    [0, h, w, h],
+    [0, half, 0, h],
+    [0, 0, 0, half],
+    [0, half, w, half],
   ];
-  items.forEach(([t, done], i) => {
-    const y = 330 + i * 46;
-    ctx.strokeRect(60, y - 24, 26, 26);
-    if (done) {
-      ctx.strokeStyle = "#2e9d5b";
-      ctx.beginPath();
-      ctx.moveTo(64, y - 10);
-      ctx.lineTo(72, y - 2);
-      ctx.lineTo(90, y - 26);
-      ctx.stroke();
-      ctx.strokeStyle = "#2f3a4a";
-    }
-    ctx.fillText(t, 104, y);
+  bars.forEach(([x1, y1, x2, y2], i) => {
+    const on = value !== null && SEGMENTS[value][i] === "1";
+    ctx.fillStyle = on ? "#8dffd3" : "rgba(141,255,211,0.07)";
+    ctx.shadowColor = on ? "rgba(70,255,180,0.8)" : "transparent";
+    ctx.shadowBlur = on ? 18 : 0;
+    // a bar with pointed ends, leaving a small gap to its neighbours
+    const flat = y1 === y2;
+    const length = (flat ? x2 - x1 : y2 - y1) - 8;
+    ctx.save();
+    ctx.translate(x + x1 + (flat ? 4 : 0), y + y1 + (flat ? 0 : 4));
+    if (!flat) ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(t / 2, -t / 2);
+    ctx.lineTo(length - t / 2, -t / 2);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(length - t / 2, t / 2);
+    ctx.lineTo(t / 2, t / 2);
+    ctx.fill();
+    ctx.restore();
   });
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+}
 
-  // red marker circle + deadline
-  ctx.strokeStyle = "#e0523f";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.ellipse(700, 390, 120, 46, -0.05, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "#e0523f";
-  ctx.font = `700 30px ${HAND}`;
-  ctx.fillText("Due: Friday", 615, 400);
+/** The face of the wall clock: black glass, LED time, the day and AM or PM. */
+export const drawClockFace =
+  (now: Date): Draw =>
+  (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const glass = ctx.createLinearGradient(0, 0, 0, h);
+    glass.addColorStop(0, "#161a21");
+    glass.addColorStop(1, "#05070a");
+    ctx.fillStyle = glass;
+    roundRect(ctx, 0, 0, w, h, 20);
+    ctx.fill();
 
-  sticky(ctx, 900, 120, "#ffe27a", ["Ask founder", "before send"], 0.06);
-  sticky(ctx, 905, 300, "#ffc2d1", ["Budget", "check"], -0.05);
-  sticky(ctx, 905, 470, "#bfe3ff", ["Standup", "9:00"], 0.04);
+    const hour = now.getHours() % 12 || 12;
+    const minute = now.getMinutes();
+    ctx.save();
+    ctx.transform(1, 0, -0.06, 1, 8, 0); // LED digits lean a little
+    digit(ctx, 40, 48, hour > 9 ? 1 : null);
+    digit(ctx, 144, 48, hour % 10);
+    digit(ctx, 306, 48, Math.floor(minute / 10));
+    digit(ctx, 410, 48, minute % 10);
+    ctx.fillStyle = "#8dffd3";
+    ctx.shadowColor = "rgba(70,255,180,0.8)";
+    ctx.shadowBlur = 16;
+    for (const y of [94, 146]) {
+      ctx.beginPath();
+      ctx.arc(262, y, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.font = `800 76px ${SANS}`;
+    ctx.fillStyle = "#ffb454";
+    ctx.shadowColor = "rgba(255,160,60,0.7)";
+    ctx.shadowBlur = 12;
+    const day = now.toLocaleDateString("en-US", { weekday: "short" });
+    ctx.fillText(day.toUpperCase(), 616, 108);
+    ctx.font = `700 60px ${SANS}`;
+    ctx.fillText(now.getHours() < 12 ? "AM" : "PM", 616, 192);
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+
+    // light from the room caught on the glass
+    const shine = ctx.createLinearGradient(0, 0, w * 0.5, h);
+    shine.addColorStop(0, "rgba(255,255,255,0.14)");
+    shine.addColorStop(0.45, "rgba(255,255,255,0.03)");
+    shine.addColorStop(0.46, "rgba(255,255,255,0)");
+    ctx.fillStyle = shine;
+    roundRect(ctx, 0, 0, w, h, 20);
+    ctx.fill();
+  };
+
+/** The soft shadow the clock throws on the wall. */
+export const drawClockShadow: Draw = (ctx, w, h) => {
+  ctx.shadowColor = "rgba(40,30,20,0.35)";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 1000; // only the shadow lands on the canvas, not the box that casts it
+  ctx.fillRect(30, 25 - 1000, w - 60, h - 50);
 };
 
 /** Cork notice board with pinned notes. */

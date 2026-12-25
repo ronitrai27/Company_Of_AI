@@ -9,9 +9,11 @@ import { ContactShadows, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
+import { AgentSheet } from "@/modules/agent/AgentSheet";
+import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { useFullView } from "@/modules/shell/store";
 import { Agent } from "./Agent";
-import { AGENTS, type AgentId, type AgentLook } from "./agents";
+import type { AgentId, AgentLook } from "./agents";
 import {
   backgroundImage,
   saveBackground,
@@ -23,6 +25,7 @@ import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
 import { MeetingModel } from "./MeetingModel";
 import { OfficeDecor } from "./OfficeDecor";
 import { OfficeModel } from "./OfficeModel";
+import { PlanDialog } from "./PlanDialog";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
 import ViewControls from "./ViewControls";
@@ -69,10 +72,6 @@ function Stats() {
 }
 
 const INFO: Record<string, { title: string; body: string }> = {
-  plan: {
-    title: "Plan board",
-    body: "The crew's plan for the week. Later: live from the agents' tasks.",
-  },
   notice: {
     title: "Notice board",
     body: "Rules every agent follows: approvals, budget, standup time.",
@@ -112,6 +111,9 @@ export default function OfficeCanvas({
   const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
+  const [opened, setOpened] = useState<AgentId | null>(null); // whose sheet is out
+  const { team, loaded, settingsOf, save } = useAgentSettings();
+  const openedAgent = team.find((a) => a.id === opened);
   const [showStats, setShowStats] = useState(false);
   const [blockout, setBlockout] = useState(false); // ?blockout shows the old code-built room
 
@@ -120,6 +122,7 @@ export default function OfficeCanvas({
     setCalled(null);
     setSelected(null);
     setDecor(null);
+    setOpened(null);
     setRoom(r);
   };
   /** Open the dialog for one place in the office. */
@@ -133,6 +136,7 @@ export default function OfficeCanvas({
       setFull(false);
     }
     setSelected(null);
+    setOpened(null);
     setDecor(id);
   };
   /** The Decor button: starts with the first thing you can change; its Next button shows the others. */
@@ -147,18 +151,25 @@ export default function OfficeCanvas({
     else if (id === "office") go("office");
     else {
       setDecor(null);
+      setOpened(null);
       setSelected(id);
     }
   };
 
-  /** An agent was clicked: it answers with its gesture, unless we are dragging the room. */
-  const greet = () => {
-    if (!hand) setSelected(null);
+  const openSheet = (id: AgentId) => {
+    setSelected(null);
+    setDecor(null);
+    if (loaded) setOpened(id);
+  };
+  /** An agent was clicked: it answers with its gesture and its sheet opens, unless we are dragging the room. */
+  const greet = (id: AgentId) => {
+    if (!hand) openSheet(id);
     return !hand;
   };
-  /** A face in the bar was clicked. Later this opens the agent's side sheet; for now the agent greets us. */
+  /** A face in the bar was clicked: the same, for the agent in the office. */
   const callAgent = ({ id }: AgentLook) => {
     go("office");
+    openSheet(id);
     setCalled({ id, n: ++calls.current });
   };
   const changeBackground = (i: number) => {
@@ -173,16 +184,17 @@ export default function OfficeCanvas({
     setBlockout(q.has("blockout"));
   }, []);
 
-  // Escape closes the dialog, and then leaves full view
+  // Escape closes the sheet or the dialog, and then leaves full view
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (decor) setDecor(null);
+      if (opened) setOpened(null);
+      else if (decor) setDecor(null);
       else setFull(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [decor, setFull]);
+  }, [opened, decor, setFull]);
 
   // leaving the page also leaves full view
   useEffect(() => () => setFull(false), [setFull]);
@@ -236,11 +248,11 @@ export default function OfficeCanvas({
                   picked={decor}
                   onPick={(id) => !hand && change(id)}
                 />
-                {AGENTS.map((look) => (
+                {team.map((look) => (
                   <Agent
                     key={look.id}
                     look={look}
-                    onGreet={greet}
+                    onGreet={() => greet(look.id)}
                     called={called?.id === look.id ? called.n : 0}
                   />
                 ))}
@@ -266,7 +278,7 @@ export default function OfficeCanvas({
 
       <RoomCards room={room} stacked={full} onRoom={go} />
       <ViewControls
-        agents={AGENTS}
+        agents={team}
         onAgent={callAgent}
         name={ROOMS[room].name}
         angle={angle}
@@ -292,6 +304,18 @@ export default function OfficeCanvas({
           </div>
         </div>
       )}
+
+      {openedAgent && (
+        <AgentSheet
+          key={openedAgent.id}
+          agent={openedAgent}
+          saved={settingsOf(openedAgent.id)}
+          onSave={(settings) => save(openedAgent.id, settings)}
+          onClose={() => setOpened(null)}
+        />
+      )}
+
+      {selected === "plan" && <PlanDialog onClose={() => setSelected(null)} />}
 
       {decor && (
         <DecorDialog

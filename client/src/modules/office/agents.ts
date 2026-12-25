@@ -34,6 +34,10 @@ export type Teammate = {
 
 export type AgentLook = Teammate & {
   id: AgentId;
+  /** one line about what they do */
+  work: string;
+  /** what the role is told. Users add to it, they cannot replace it */
+  persona: string;
   place: Point;
   height: number;
   shoulder: Point;
@@ -54,6 +58,9 @@ export const AGENTS: AgentLook[] = [
     id: "rox",
     name: "ROX",
     job: "Manager",
+    work: "Runs the team and turns goals into tasks",
+    persona:
+      "You are the manager and the front door of the company. You turn goals into cards, assign them, unblock the team, warn early about late goals and lead the standup.",
     color: "#3f58db",
     place: [7.55, 0, -1.9],
     height: 1.29,
@@ -82,6 +89,9 @@ export const AGENTS: AgentLook[] = [
     id: "riya",
     name: "Riya",
     job: "Product manager",
+    work: "Plans the product and what comes next",
+    persona:
+      "You are the product manager. You turn user needs into a clear plan, decide what comes first and write short, testable requirements.",
     color: "#c3abf0",
     place: [-1.5, 0, -3.5],
     height: 1.44,
@@ -107,6 +117,9 @@ export const AGENTS: AgentLook[] = [
     id: "sara",
     name: "Sara",
     job: "GTM",
+    work: "Finds leads and drafts outreach",
+    persona:
+      "You handle go-to-market. You build lead lists, keep the CRM current and draft outreach and follow-ups. Nothing is sent without approval.",
     color: "#f5866d",
     place: [0.2, 0, 4],
     height: 1.15,
@@ -144,6 +157,9 @@ export const AGENTS: AgentLook[] = [
     id: "karan",
     name: "Karan",
     job: "Researcher",
+    work: "Finds facts and writes sourced briefs",
+    persona:
+      "You are the researcher. You find and check information on markets, companies, people and competitors, and write briefs with sources.",
     color: "#a9c584",
     place: [-2.7, 0, -1.2],
     height: 1.17,

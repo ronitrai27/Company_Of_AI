@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/agent-settings.schema.json",
+  "title": "Agent settings (browser <-> client/src/app/api/agents)",
+  "description": "What the user may change about one office agent. The role is fixed by the character and is not part of this. The tenant comes from the login session, never from the body. Stored in agents: name, voice_id, role_config {model, instructions}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "voice", "model", "instructions"],
+  "properties": {
+    "id": { "enum": ["rox", "riya", "sara", "karan"] },
+    "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+    "voice": { "type": "string", "description": "A Sarvam bulbul:v4-flash speaker, one of VOICES in client/src/modules/agent/options.ts" },
+    "model": { "enum": ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-5.4-mini"] },
+    "instructions": { "type": "string", "maxLength": 2000, "description": "Added after the role's own persona; never replaces it" }
+  }
+}

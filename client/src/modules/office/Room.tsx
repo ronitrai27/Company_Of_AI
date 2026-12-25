@@ -20,6 +20,7 @@ import {
   Color as TColor,
 } from "three";
 import { Label } from "./Label";
+import { usePlan } from "./plan";
 import {
   canvasTexture,
   drawDoorSign,
@@ -307,7 +308,10 @@ function Shell({ side }: { side: "left" | "right" }) {
 const WALL_Z = -FLOOR / 2 + WALL_T + 0.02 - 0.15;
 
 function PlanBoard({ onSelect }: { onSelect: (id: string) => void }) {
-  const tex = useMemo(() => canvasTexture(1100, 600, drawPlanBoard), []);
+  const tex = useMemo(
+    () => canvasTexture(1100, 600, drawPlanBoard(usePlan.getState().plan)),
+    [],
+  );
   return (
     <Interactive
       id="plan"
