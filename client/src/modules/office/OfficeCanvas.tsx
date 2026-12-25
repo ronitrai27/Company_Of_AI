@@ -272,7 +272,7 @@ export default function OfficeCanvas({
         {showStats && <Stats />}
       </Canvas>
 
-      <RoomCards room={room} stacked={full} onRoom={go} />
+      <RoomCards room={room} onRoom={go} />
       <ViewControls
         agents={team}
         onAgent={callAgent}

@@ -63,7 +63,7 @@ export default function ViewControls({
     // centred; only the open bar in a smaller window moves left, so it does not cover the RoomCards
     <div
       className={`pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-[padding] duration-400 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none ${
-        wide && !full ? "max-[1530px]:pr-64" : ""
+        wide && !full ? "max-[1330px]:pr-40" : ""
       }`}
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for Escape and for focus leaving */}
