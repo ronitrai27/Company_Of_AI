@@ -4,6 +4,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo } from "react";
 import {
+  type Camera,
   type Group,
   type Mesh,
   MeshBasicMaterial,
@@ -32,6 +33,10 @@ export function useBakedMeshes(scene: Group): Record<string, Mesh> {
 const STRAIGHT = 0.02; // closer to straight than about 1 degree
 const direction = new Vector3();
 
+/** The camera is on the right, or straight in front: then the left wall is not in the way and is shown. */
+export const seesLeftWall = (camera: Camera) =>
+  camera.getWorldDirection(direction).x < STRAIGHT;
+
 /**
  * Dollhouse cut-away: hide the side wall that would stand between the camera and the room.
  * Decided every frame from where the camera actually is (not from React state), so walls can never
@@ -47,9 +52,8 @@ export function useCutaway(
   extraRight: RefObject<Object3D | null>[] = [],
 ) {
   useFrame(({ camera }) => {
-    const looksRight = camera.getWorldDirection(direction).x;
-    const left = looksRight < STRAIGHT; // camera on the right -> the left wall is the far one
-    const right = looksRight > -STRAIGHT;
+    const left = seesLeftWall(camera);
+    const right = camera.getWorldDirection(direction).x > -STRAIGHT;
     for (const n of leftOnly) if (meshes[n]) meshes[n].visible = left;
     for (const n of rightOnly) if (meshes[n]) meshes[n].visible = right;
     for (const r of extraLeft) if (r.current) r.current.visible = left;

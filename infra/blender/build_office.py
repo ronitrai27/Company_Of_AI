@@ -10,6 +10,8 @@ Run (from the repo root):
     --blend: also save infra/blender/office.blend for hand editing (gitignored, never in public/).
 Output: client/public/models/office.glb
 Textures come from infra/blender/fetch_textures.py (Poly Haven, CC0).
+The app shows this room in parts, so plants, paintings, vault and lounge can be changed: build_decor.py bakes those
+parts from the code below.
 """
 
 import math

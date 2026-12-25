@@ -5,7 +5,14 @@
 import { OrbitControls } from "@react-three/drei";
 import { useFrame, useStore, useThree } from "@react-three/fiber";
 import { type ComponentRef, useEffect, useRef } from "react";
-import { BAR, placeCamera, type RoomId, type View, viewOf } from "./view";
+import {
+  BAR,
+  moveAside,
+  placeCamera,
+  type RoomId,
+  type View,
+  viewOf,
+} from "./view";
 
 type Controls = ComponentRef<typeof OrbitControls>;
 
@@ -27,6 +34,7 @@ export function Camera({
   full,
   zoomTo,
   hand,
+  show,
   onSide,
 }: {
   room: RoomId;
@@ -35,6 +43,8 @@ export function Camera({
   zoomTo: ZoomTo;
   /** dragging moves the room */
   hand: boolean;
+  /** a point that must not be under the dialog; the room moves a little to the left for it */
+  show?: [number, number, number];
   /** which side wall is behind the room (only the old ?blockout room needs telling) */
   onSide: (s: "left" | "right") => void;
 }) {
@@ -46,6 +56,7 @@ export function Camera({
   const goal = useRef<View | null>(null);
   const zoomGoal = useRef<number | null>(null); // where a button press is taking us
   const pan = useRef({ x: 0, y: 0 }); // how far the hand has moved the camera, in metres
+  const aside = useRef({ now: 0, goal: 0 }); // pixels to the left, to keep `show` in sight
   const recentre = useRef(false); // taking `pan` back to 0
   const moving = useRef(false);
   const lastRoom = useRef<RoomId | null>(null);
@@ -64,7 +75,7 @@ export function Camera({
     camera.zoom = view.fit * zoom;
     // the bar floats over the bottom: centre the room in the space above it
     const lift = BAR / 2;
-    camera.setViewOffset(width, height, 0, lift, width, height);
+    camera.setViewOffset(width, height, aside.current.now, lift, width, height);
     camera.updateProjectionMatrix();
     if (controls) {
       controls.target.copy(target);
@@ -99,6 +110,23 @@ export function Camera({
       invalidate(); // `advance` uses up the queued frame, which would stop a move halfway
     });
   }, [room, angle, full, store, camera, controls, invalidate, onSide]);
+
+  // After the effect above: it uses the view we are going to.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new room, angle or full view gives a new goal
+  useEffect(() => {
+    if (!goal.current) return;
+    const { x, y, fit } = goal.current;
+    const zoom = zoomGoal.current ?? camera.zoom / (now.current?.fit ?? fit);
+    const moved = recentre.current ? { x: 0, y: 0 } : pan.current;
+    aside.current.goal = show
+      ? moveAside(
+          show,
+          { ...goal.current, x: x + moved.x, y: y + moved.y, fit: fit * zoom },
+          store.getState().size,
+        )
+      : 0;
+    invalidate();
+  }, [show, room, angle, full, store, camera, invalidate]);
 
   // The hand tool. The middle of the room stays inside the window, so it cannot get lost.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `apply` only reads refs and these values
@@ -171,7 +199,10 @@ export function Camera({
     if (
       !from ||
       !to ||
-      (from === to && zoomGoal.current === null && !recentre.current)
+      (from === to &&
+        zoomGoal.current === null &&
+        !recentre.current &&
+        aside.current.now === aside.current.goal)
     ) {
       moving.current = false;
       return;
@@ -188,6 +219,9 @@ export function Camera({
         zoomGoal.current = null;
       }
     }
+    const { now: was, goal: target } = aside.current;
+    aside.current.now =
+      Math.abs(target - was) < 0.5 ? target : mix(was, target);
     if (recentre.current) {
       const { x, y } = pan.current;
       const near = Math.hypot(x, y) < 0.01;

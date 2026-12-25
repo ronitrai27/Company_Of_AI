@@ -26,10 +26,11 @@ export function Label({
 
   const el = useMemo(() => {
     const d = document.createElement("div");
+    // almost no background, so the office shows through; the white glow keeps the small text readable
     d.className =
-      "pointer-events-none absolute left-0 top-0 z-10 flex items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-3 py-1 text-[13px] font-medium text-zinc-800 shadow-[0_4px_14px_rgba(0,0,0,0.10)] transition-[scale] will-change-transform";
+      "pointer-events-none absolute left-0 top-0 z-10 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_6px_#fff] transition-[scale] will-change-transform";
     const dotEl = document.createElement("span");
-    dotEl.className = "h-2 w-2 rounded-full";
+    dotEl.className = "size-1.5 rounded-full";
     dotEl.style.background = dot;
     d.style.display = "none"; // until the first frame knows where it goes
     d.append(dotEl, document.createTextNode(text));

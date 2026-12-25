@@ -1,0 +1,514 @@
+"""The alternatives a user can pick: how each one is modelled.
+
+Same rules as infra/blender/office_lib.py: metres, y is up, +z is the front. Every item stands on (0, 0, 0)
+of its slot; paintings hang with their middle on it. ITEMS at the bottom says which item fits which slot.
+"""
+import math
+import random
+
+import bmesh
+import office_lib as lib
+from mathutils import Vector
+from office_lib import _obj, box, cyl, group, laptop, sphere
+
+# The bakes are shown without the usual screen curve, which makes colours darker and stronger than their code.
+# So here a colour is written the way it should LOOK, and `screen` finds the material colour for it.
+def screen(color):
+    out = "#"
+    for i in (1, 3, 5):
+        v = int(color[i : i + 2], 16) / 255 * 0.8
+        out += f"{round(255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)):02x}"
+    return out
+
+
+for name, color, rough in [
+    ("terracotta", "#c9775a", 0.7), ("terracotta_soft", "#dc9c84", 0.9), ("boucle", "#efe8dc", 1.0), ("boucle_shade", "#dccfbd", 1.0),
+    ("sage_fabric", "#94a78c", 1.0), ("sage_deep", "#7a8f74", 1.0), ("mustard", "#ddaa52", 0.9), ("rose", "#e3aaa8", 0.9),
+    ("lilac_soft", "#b3a4dc", 0.8), ("sky", "#a9c4e2", 0.8), ("sky_deep", "#6484b8", 0.8), ("sand", "#e6d8c4", 0.9), ("peach", "#f2c9a8", 0.9),
+    ("plum", "#7d628f", 0.9), ("olive", "#7f9268", 0.7), ("olive_light", "#a2b187", 0.7), ("olive_dark", "#5d7050", 0.7),
+    ("monstera", "#3f7d47", 0.6), ("monstera_light", "#5f9a58", 0.6), ("snake", "#3f6e4c", 0.6), ("snake_edge", "#c3c274", 0.6),
+    ("bark", "#7d6350", 0.9), ("safe", "#43587f", 0.4), ("safe_door", "#50689a", 0.4), ("charcoal", "#42454d", 0.6), ("gold", "#dcae55", 0.35),
+    ("rug_cream", "#cdbfab", 1.0), ("rug_line", "#c08d72", 1.0), ("rug_blue", "#8c9fbe", 1.0),
+]:
+    lib.flat(name, screen(color), rough)
+
+TAU = math.tau
+
+
+# ---------- shapes ----------
+def smooth(ob):
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def soft(size, pos=(0, 0, 0), rot=(0, 0, 0), mat="boucle", r=0.08):
+    """A cushion: a box with big round edges."""
+    return smooth(box(size, pos, rot, mat, r=r, segs=4))
+
+
+def loft(rings, mat, pos=(0, 0, 0), rot=(0, 0, 0), closed=False, caps=True):
+    """Skin over rings of points."""
+    bm = bmesh.new()
+    rows = [[bm.verts.new(p) for p in ring] for ring in rings]
+    pairs = list(zip(rows, rows[1:], strict=False)) + ([(rows[-1], rows[0])] if closed else [])
+    for a, b in pairs:
+        for k in range(len(a)):
+            bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
+    if caps and not closed:
+        bm.faces.new(rows[0][::-1])
+        bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return smooth(_obj(bm, mat, pos, rot, 1.0))
+
+
+def tube(points, radius, mat, closed=False, segs=8, pos=(0, 0, 0), rot=(0, 0, 0)):
+    """A round tube along points. `radius` is a number, or a function of 0..1 along the tube."""
+    pts = [Vector(p) for p in points]
+    n = len(pts)
+    side = None
+    rings = []
+    for i, p in enumerate(pts):
+        ahead = (pts[(i + 1) % n] - pts[i - 1]) if closed else (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
+        ahead.normalize()
+        side = ahead.orthogonal() if side is None else side - ahead * side.dot(ahead)
+        side.normalize()
+        up = ahead.cross(side)
+        r = radius(i / max(n - 1, 1)) if callable(radius) else radius
+        rings.append([p + (side * math.cos(a) + up * math.sin(a)) * r for a in (TAU * k / segs for k in range(segs))])
+    return loft(rings, mat, pos, rot, closed)
+
+
+def bend(a, b, c, steps=8):
+    """Points on a soft curve from a to c, pulled towards b."""
+    a, b, c = Vector(a), Vector(b), Vector(c)
+    return [a * (1 - t) ** 2 + b * 2 * t * (1 - t) + c * t * t for t in (i / steps for i in range(steps + 1))]
+
+
+def arc_block(r_in, r_out, y0, y1, start, end, mat, edge=0.09, steps=28):
+    """A curved sofa part: a round-edged block that follows a circle. Angles in degrees, 0 is +z, 90 is +x."""
+    mid_r, mid_y, half_r, half_y = (r_in + r_out) / 2, (y0 + y1) / 2, (r_out - r_in) / 2, (y1 - y0) / 2
+    edge = min(edge, half_r - 0.005, half_y - 0.005)
+
+    def section(inset):
+        out = []
+        e = max(edge - inset, 0.004)
+        for cx, cy, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+            for k in range(5):
+                a = math.radians(a0 + k * 22.5)
+                out.append((cx * (half_r - inset - e) + e * math.cos(a), cy * (half_y - inset - e) + e * math.sin(a)))
+        return out
+
+    turn = math.degrees(edge / mid_r)
+    # round ends: the section gets smaller towards both ends
+    head = [(start + turn * (1 - math.cos(t)), edge * (1 - math.sin(t))) for t in (0, 0.4, 0.8, 1.2, math.pi / 2)]
+    tail = [(end - (a - start), inset) for a, inset in reversed(head)]
+    body = [(start + turn + (end - start - 2 * turn) * i / steps, 0) for i in range(1, steps)]
+    rings = []
+    for a, inset in [*head, *body, *tail]:
+        s, c = math.sin(math.radians(a)), math.cos(math.radians(a))
+        rings.append([((mid_r + x) * s, mid_y + y, (mid_r + x) * c) for x, y in section(inset)])
+    return loft(rings, mat)
+
+
+def shape(points, mat, z=0.0, thick=0.0):
+    """A flat shape facing +z, from its outline."""
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((x, y, z)) for x, y in points])
+    face.normal_update()
+    if face.normal.z < 0:
+        face.normal_flip()
+    if thick:
+        up = bmesh.ops.extrude_face_region(bm, geom=[face])
+        bmesh.ops.translate(bm, verts=[v for v in up["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0, 0, thick))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    return _obj(bm, mat, (0, 0, 0), (0, 0, 0), 1.0)
+
+
+def slab(outline, y, thick, mat, r=0.015):
+    """A table top from an outline seen from above: list of (x, z)."""
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((x, y, z)) for x, z in outline])
+    up = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, verts=[v for v in up["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0, thick, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    rim = [e for e in bm.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-6]
+    bmesh.ops.bevel(bm, geom=rim, offset=r, segments=3, affect="EDGES", profile=0.5)
+    return _obj(bm, mat, (0, 0, 0), (0, 0, 0), 1.0)
+
+
+def pebble(a, b, power=2.6, wobble=0.0, n=48):
+    """An outline between an oval and a rectangle."""
+    out = []
+    for k in range(n):
+        t = TAU * k / n
+        c, s = math.cos(t), math.sin(t)
+        grow = 1 + wobble * math.sin(2 * t + 0.6) + wobble * 0.6 * math.cos(3 * t)
+        out.append((a * grow * math.copysign(abs(c) ** (2 / power), c), b * grow * math.copysign(abs(s) ** (2 / power), s)))
+    return out
+
+
+def leaf(length, width, mat, pos, tilt, droop=0.3, split=False, fold=0.12, rows=10):
+    """One leaf that grows outward (+z). tilt 0 points up, 90 lies flat. `split` cuts it like a monstera."""
+    bm = bmesh.new()
+    if split:
+        rows = 26
+    grid = []
+    for i in range(rows + 1):
+        t = i / rows
+        w = width / 2 * math.sin(math.pi * min(1, t**0.62 * 0.97 + 0.03)) ** 0.75
+        if split and i in (8, 13, 18, 22):  # the cuts between the fingers
+            w *= 0.42
+        y, z = length * t, droop * length * t * t
+        # a heart shape: the outer edge starts a little behind the stem
+        back = 0.16 * length * (1 - t) ** 3 if split else 0
+        grid.append([bm.verts.new((w * f, y - back * abs(f), z + fold * w * (1 - abs(f)) * -1)) for f in (-1, -0.5, 0, 0.5, 1)])
+    for a, b in zip(grid, grid[1:], strict=False):
+        for k in range(4):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.008)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return smooth(_obj(bm, mat, pos, (math.radians(tilt), 0, 0), 1.0))
+
+
+def ribs(r, y, h, count, mat, thick=0.02):
+    for k in range(count):
+        a = TAU * k / count
+        cyl(thick, thick, h, (math.sin(a) * r, y, math.cos(a) * r), mat=mat, segs=8)
+
+
+def small_book_stack(pos, mats=("navy", "terracotta", "cream"), turn=0.3):
+    with group(pos, (0, turn, 0)):
+        for i, m in enumerate(mats):
+            box((0.3 - i * 0.03, 0.035, 0.21 - i * 0.015), (0, 0.018 + i * 0.036, 0), (0, i * 0.18, 0), mat=m, r=0.006)
+
+
+def vase(pos, mat="terracotta", scale=1.0):
+    with group(pos, scale=scale):
+        profile = [(0.05, 0), (0.085, 0.05), (0.095, 0.11), (0.07, 0.18), (0.035, 0.23), (0.04, 0.26)]
+        loft([[(r * math.sin(TAU * k / 20), y, r * math.cos(TAU * k / 20)) for k in range(20)] for r, y in profile], mat)
+        for a, h in ((0.3, 0.3), (2.4, 0.36), (4.3, 0.27)):
+            tip = (math.sin(a) * 0.12, 0.26 + h, math.cos(a) * 0.12)
+            tube(bend((0, 0.2, 0), (0, 0.26 + h * 0.6, 0), tip, 5), 0.005, "bark", segs=5)
+            sphere(0.032, tip, mat="sand", segs=8, rings=6, scale=(1, 1.7, 1))
+
+
+# ---------- plants (and one sculpture) ----------
+def monstera():
+    """Big split leaves in a ribbed white pot on oak legs."""
+    cyl(0.235, 0.235, 0.4, (0, 0.32, 0), mat="pot", segs=32, bevel=0.015)
+    ribs(0.235, 0.32, 0.38, 30, "pot", 0.02)
+    cyl(0.215, 0.215, 0.02, (0, 0.515, 0), mat="bark", segs=24)
+    for k in range(4):
+        a = TAU * (k + 0.5) / 4
+        cyl(0.022, 0.016, 0.24, (math.sin(a) * 0.19, 0.11, math.cos(a) * 0.19), mat="wood", segs=10)
+    leaves = [(0.2, 0.30, 0.98, 74), (1.5, 0.33, 0.86, 84), (2.7, 0.27, 1.05, 70), (3.9, 0.33, 0.9, 82), (5.2, 0.3, 1.0, 76),
+              (0.9, 0.14, 1.27, 52), (3.2, 0.13, 1.33, 46), (5.0, 0.15, 1.2, 56), (2.1, 0.36, 0.7, 98), (4.6, 0.36, 0.68, 100), (6.0, 0.36, 0.7, 98)]
+    for i, (a, out, y, tilt) in enumerate(leaves):
+        with group((0, 0, 0), (0, a, 0)):
+            tube(bend((0, 0.5, 0.02), (0, y, out * 0.25), (0, y, out), 6), 0.011, "monstera_light", segs=6)
+            leaf(0.44 if i < 8 else 0.36, 0.44 if i < 8 else 0.36, "monstera" if i % 3 else "monstera_light", (0, y, out - 0.03), tilt, 0.35, split=True)
+
+
+def olive_tree():
+    """A small olive tree: thin trunk, airy round crown, terracotta pot."""
+    profile = [(0.19, 0), (0.25, 0.04), (0.27, 0.2), (0.255, 0.38), (0.24, 0.42), (0.21, 0.42), (0.2, 0.37)]
+    loft([[(r * math.sin(TAU * k / 32), y, r * math.cos(TAU * k / 32)) for k in range(32)] for r, y in profile], "terracotta")
+    cyl(0.2, 0.2, 0.02, (0, 0.38, 0), mat="bark", segs=24)
+    top = Vector((0.03, 0.98, 0))
+    tube(bend((-0.02, 0.36, 0), (-0.09, 0.7, 0.02), top, 8), lambda t: 0.034 - 0.012 * t, "bark")
+    rng = random.Random(4)
+    middle, size = Vector((0.02, 1.27, 0)), Vector((0.37, 0.34, 0.37))
+    for k in range(7):
+        a = TAU * k / 7
+        end = middle + Vector((math.sin(a) * size.x * 0.75, (k % 3 - 1) * 0.14 + 0.05, math.cos(a) * size.z * 0.75))
+        tube(bend(top, (top + end) / 2 + Vector((0, 0.08, 0)), end, 4), 0.011, "bark", segs=5)
+    # leaves sit near the outside of the crown, each pointing outward and up
+    bms = {m: bmesh.new() for m in ("olive", "olive_light", "olive_dark")}
+    for _ in range(330):
+        d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()
+        depth = rng.uniform(0.5, 1.0)
+        p = middle + Vector((d.x * size.x, d.y * size.y, d.z * size.z)) * depth
+        ahead = (d + Vector((0, 0.5, 0)) + Vector([rng.uniform(-0.6, 0.6) for _ in range(3)])).normalized()
+        side = ahead.cross(Vector((rng.random(), rng.random(), rng.random()))).normalized()
+        up = side.cross(ahead)
+        ln, w = rng.uniform(0.13, 0.17), 0.026
+        bm = bms["olive_dark" if depth < 0.62 else rng.choice(("olive", "olive", "olive_light"))]
+        v = [bm.verts.new(p + q) for q in (Vector((0, 0, 0)), ahead * ln * 0.5 + side * w, ahead * ln, ahead * ln * 0.5 - side * w, ahead * ln * 0.45 + up * 0.012, ahead * ln * 0.45 - up * 0.006)]
+        for i in range(4):
+            bm.faces.new((v[i], v[(i + 1) % 4], v[4]))
+            bm.faces.new((v[(i + 1) % 4], v[i], v[5]))
+    for m, bm in bms.items():
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        smooth(_obj(bm, m, (0, 0, 0), (0, 0, 0), 1.0))
+
+
+def snake_plant():
+    """Upright leaves in a charcoal pot that hangs in a mid-century oak stand."""
+    cyl(0.215, 0.2, 0.34, (0, 0.38, 0), mat="charcoal", segs=32, bevel=0.02)
+    cyl(0.19, 0.19, 0.02, (0, 0.545, 0), mat="bark", segs=24)
+    for k in range(4):
+        a = TAU * (k + 0.5) / 4
+        cyl(0.02, 0.016, 0.5, (math.sin(a) * 0.245, 0.25, math.cos(a) * 0.245), mat="wood", segs=10, bevel=0.004)
+    for r in (0, math.pi / 2):
+        box((0.47, 0.04, 0.03), (0, 0.19, 0), (0, r + math.pi / 4, 0), mat="wood", r=0.008)
+    rng = random.Random(2)
+    for k in range(13):
+        ring = 0 if k < 3 else 1
+        a = TAU * k / (3 if ring == 0 else 10) + 0.4
+        base = 0.045 if ring == 0 else 0.125
+        h = rng.uniform(0.85, 1.0) if ring == 0 else rng.uniform(0.5, 0.82)
+        lean = 0.03 if ring == 0 else 0.13
+        twist = rng.uniform(-0.9, 0.9)
+        rows = {"snake": [], "snake_edge": []}
+        for i in range(9):
+            t = i / 8
+            w = 0.052 * (1 - max(0, t - 0.55) ** 2 / 0.2025) * (0.75 + 0.5 * min(t * 2, 1)) + 0.001
+            turn = a + twist * t
+            c = Vector((math.sin(a) * (base + lean * t * t), 0.54 + h * t, math.cos(a) * (base + lean * t * t)))
+            across, out = Vector((math.cos(turn), 0, -math.sin(turn))), Vector((math.sin(turn), 0, math.cos(turn)))
+            for m, wide, thick in (("snake", w * 0.78, 0.011), ("snake_edge", w, 0.006)):
+                rows[m].append([c + across * wide, c + out * thick, c - across * wide, c - out * thick])
+        for m, rings in rows.items():
+            loft(rings, m)
+
+
+def sculpture():
+    """Two linked rings on a fluted plinth."""
+    cyl(0.21, 0.21, 0.56, (0, 0.3, 0), mat="sand", segs=32)
+    ribs(0.21, 0.3, 0.52, 24, "sand", 0.024)
+    for y in (0.02, 0.59):
+        cyl(0.25, 0.25, 0.04, (0, y, 0), mat="sand", segs=40, bevel=0.012)
+
+    def ring(r, thick, mat, pos, rot):
+        pts = [(math.cos(t) * r, math.sin(t) * r * 1.08, 0) for t in (TAU * k / 40 for k in range(40))]
+        tube(pts, lambda t: thick * (1 + 0.22 * math.cos(TAU * t + 1.2)), mat, closed=True, segs=18, pos=pos, rot=rot)
+
+    ring(0.215, 0.07, "terracotta", (-0.03, 0.895, 0), (0, math.pi / 4 + 0.1, 0.1))
+    ring(0.17, 0.052, "sand", (0.06, 1.19, 0.05), (0, -math.pi / 4 + 0.35, -0.2))
+
+
+# ---------- paintings: middle at (0, 0), facing +z ----------
+def frame(w, h, mat="wood", x=0.0, paper="cream", border=0.035):
+    for sy in (-1, 1):
+        box((w, border, 0.05), (x, sy * (h - border) / 2, 0.005), mat=mat, r=0.006)
+    for sx in (-1, 1):
+        box((border, h - 2 * border, 0.05), (x + sx * (w - border) / 2, 0, 0.005), mat=mat, r=0.006)
+    box((w - 0.02, h - 0.02, 0.02), (x, 0, -0.005), mat=paper)
+
+
+def half_ring(cx, cy, r0, r1, turn=0.0, span=math.pi, n=24):
+    outer = [(cx + r1 * math.cos(turn + span * k / n), cy + r1 * math.sin(turn + span * k / n)) for k in range(n + 1)]
+    inner = [(cx + r0 * math.cos(turn + span * k / n), cy + r0 * math.sin(turn + span * k / n)) for k in range(n, -1, -1)]
+    return outer + (inner if r0 > 0 else [])
+
+
+def art_arches():
+    """Mid-century shapes: stacked arches and a sun."""
+    frame(1.05, 0.78, "wood", paper="cream")
+    for r0, r1, mat in ((0.0, 0.07, "terracotta"), (0.09, 0.16, "mustard"), (0.18, 0.25, "sky_deep")):
+        shape([(x, y) for x, y in half_ring(-0.17, -0.12, r0, r1)], mat, 0.008)
+        for s in (-1, 1):
+            a, b = (-0.17 + s * r0, -0.17 + s * r1)
+            shape([(a, -0.3), (b, -0.3), (b, -0.12), (a, -0.12)], mat, 0.008)
+    shape(half_ring(0.27, 0.14, 0, 0.13, 0, TAU * 0.999, 36), "peach", 0.007)
+    shape(half_ring(0.27, -0.3, 0, 0.17), "olive", 0.008)
+    shape(half_ring(0.27, -0.3, 0, 0.09), "sand", 0.010)
+
+
+def ridge(x0, x1, base, high, phase, waves, bottom, n=30):
+    top = [(x0 + (x1 - x0) * k / n, base + high * math.sin(phase + waves * TAU * k / n)) for k in range(n + 1)]
+    return [(x0, bottom), *top, (x1, bottom)]
+
+
+def art_dunes():
+    """A soft evening landscape in rose and lilac."""
+    frame(1.25, 0.8, "wood", paper="peach")
+    x, b = 0.59, -0.365
+    shape([(-x, 0.1), (x, 0.1), (x, 0.365), (-x, 0.365)], "rose", 0.0065)
+    shape(half_ring(0.2, 0.1, 0, 0.12, 0, TAU * 0.999, 40), "cream", 0.008)
+    for i, (y, h, p, m) in enumerate([(0.03, 0.05, 0.5, "lilac_soft"), (-0.08, 0.06, 2.6, "terracotta_soft"), (-0.2, 0.05, 4.4, "plum")]):
+        shape(ridge(-x, x, y, h, p, 0.9, b), m, 0.010 + i * 0.002)
+
+
+def art_botanical():
+    """Two pressed leaves, side by side."""
+    for x, mat, lean in ((-0.31, "olive", 0.12), (0.31, "monstera", -0.12)):
+        frame(0.55, 0.8, "frame", x, "cream", 0.025)
+        with group((x, -0.25, 0.009), (0, 0, lean)):
+            shape([(-0.004, -0.05), (0.004, -0.05), (0.003, 0.5), (-0.003, 0.5)], "bark", 0.002)
+            for k in range(6):
+                y, s = 0.03 + k * 0.075, 1 - k * 0.1
+                for side in (-1, 1):
+                    pts = [(side * (0.17 * s * t), y + 0.09 * t * s + side * 0) for t in (0, 1)]
+                    (ax, ay), (bx, by) = pts
+                    nx, ny = -(by - ay), bx - ax
+                    ln = math.hypot(nx, ny)
+                    nx, ny = nx / ln, ny / ln
+                    wide = 0.028 * s
+                    up = [(ax + (bx - ax) * t + nx * wide * math.sin(math.pi * t), ay + (by - ay) * t + ny * wide * math.sin(math.pi * t)) for t in [i / 8 for i in range(9)]]
+                    down = [(ax + (bx - ax) * t - nx * wide * math.sin(math.pi * t), ay + (by - ay) * t - ny * wide * math.sin(math.pi * t)) for t in [i / 8 for i in range(7, 0, -1)]]
+                    shape(up + down, mat, 0.004 + k * 0.0003)
+
+
+def art_waves():
+    """One wave that runs through three panels."""
+    for i in (-1, 0, 1):
+        x = i * 0.42
+        frame(0.38, 0.8, "white", x, "sand", 0.02)
+        a, b = x - 0.17, x + 0.17
+        if i == 1:
+            shape(half_ring(x, 0.2, 0, 0.085, 0, TAU * 0.999, 32), "terracotta", 0.008)
+        for k, (y, h, p, m) in enumerate([(0.03, 0.09, 0.2, "sky"), (-0.1, 0.08, 1.6, "sky_deep"), (-0.23, 0.05, 3.1, "safe")]):
+            top = [(a + (b - a) * n / 14, y + h * math.sin(p + (a + (b - a) * n / 14) * 5.2)) for n in range(15)]
+            shape([(a, -0.38), *top, (b, -0.38)], m, 0.010 + k * 0.002)
+
+
+# ---------- vault: must stay a place where documents live ----------
+def oak_cabinet():
+    """Slatted oak doors on slim black legs."""
+    box((1.0, 1.1, 0.68), (0, 0.72, 0), mat="wood", r=0.03)
+    for x in (-0.42, 0.42):
+        for z in (-0.26, 0.26):
+            cyl(0.018, 0.014, 0.18, (x, 0.09, z), mat="frame", segs=10)
+    for s in (-1, 1):
+        box((0.46, 0.98, 0.02), (s * 0.24, 0.72, 0.345), mat="wood_dark", r=0.005)
+        for k in range(9):
+            box((0.028, 0.96, 0.026), (s * 0.24 + (k - 4) * 0.049, 0.72, 0.362), mat="wood", r=0.009)
+        box((0.022, 0.26, 0.03), (s * 0.03, 0.75, 0.395), mat="frame", r=0.008)
+    vase((-0.28, 1.27, 0.02), "terracotta", 1.05)
+    small_book_stack((0.2, 1.27, 0.04), ("safe", "mustard", "cream"))
+
+
+def safe():
+    """A round-edged steel safe with a brass wheel."""
+    soft((0.95, 1.12, 0.74), (0, 0.64, 0), mat="safe", r=0.07)
+    for x in (-0.34, 0.34):
+        for z in (-0.24, 0.24):
+            cyl(0.05, 0.045, 0.1, (x, 0.05, z), mat="metal_dark", segs=14)
+    box((0.76, 0.92, 0.05), (0, 0.64, 0.375), mat="safe_door", r=0.03, segs=3)
+    for y in (0.36, 0.92):
+        cyl(0.026, 0.026, 0.14, (-0.405, y, 0.39), mat="gold", segs=12, bevel=0.005)
+    with group((0.02, 0.64, 0.43)):
+        pts = [(math.cos(t) * 0.15, math.sin(t) * 0.15, 0.05) for t in (TAU * k / 32 for k in range(32))]
+        tube(pts, 0.017, "gold", closed=True, segs=10)
+        cyl(0.05, 0.06, 0.09, (0, 0, 0.02), (math.pi / 2, 0, 0), mat="gold", segs=20, bevel=0.008)
+        for k in range(3):
+            box((0.3, 0.02, 0.018), (0, 0, 0.05), (0, 0, k * math.pi / 3), mat="gold", r=0.005)
+    cyl(0.05, 0.05, 0.03, (0.27, 0.95, 0.4), (math.pi / 2, 0, 0), mat="metal", segs=20, bevel=0.006)
+    for x, y, z in ((-0.13, 1.235, 0.05), (0.09, 1.235, 0.02), (-0.02, 1.305, 0.035)):  # three gold bars
+        box((0.2, 0.07, 0.3), (x, y, z), (0, 0.12, 0), mat="gold", r=0.012)
+
+
+def color_lockers():
+    """Three tall lockers in soft colours."""
+    box((1.0, 0.08, 0.62), (0, 0.04, 0), mat="charcoal", r=0.01)
+    for i, m in enumerate(("sage_fabric", "mustard", "lilac_soft")):
+        x = (i - 1) * 0.33
+        box((0.322, 1.5, 0.64), (x, 0.83, 0), mat=m, r=0.022, segs=3)
+        box((0.27, 1.4, 0.02), (x, 0.83, 0.325), mat=m, r=0.012)
+        for k in range(4):
+            box((0.15, 0.012, 0.012), (x, 1.36 - k * 0.045, 0.334), mat="charcoal")
+        box((0.022, 0.13, 0.03), (x + 0.095, 0.84, 0.345), mat="gold", r=0.007)
+        box((0.09, 0.055, 0.01), (x, 1.1, 0.336), mat="cream", r=0.004)
+    small_book_stack((-0.3, 1.58, 0), ("navy", "rose", "cream"))
+    sphere(0.1, (0.3, 1.68, 0.02), mat="terracotta", segs=20, rings=14)
+
+
+# ---------- the lounge: this corner is never empty ----------
+def round_rug(r, mat="rug_cream", line="rug_line"):
+    cyl(r, r, 0.014, (0, 0.007, 0), mat=mat, segs=64, bevel=0.005)
+    pts = [(math.sin(t) * (r - 0.13), 0.0145, math.cos(t) * (r - 0.13)) for t in (TAU * k / 64 for k in range(64))]
+    tube(pts, 0.007, line, closed=True, segs=6)
+
+
+def cup(pos, mat="cream"):
+    cyl(0.045, 0.038, 0.09, (pos[0], pos[1] + 0.045, pos[2]), mat=mat, segs=16)
+    cyl(0.038, 0.038, 0.002, (pos[0], pos[1] + 0.091, pos[2]), mat="bark", segs=16)
+
+
+def curved_sofa():
+    """A curved boucle sofa around two pebble tables."""
+    round_rug(1.8)
+    with group((0.1, 0, 0.1)):
+        arc_block(1.02, 1.6, 0.03, 0.12, 153, 297, "wood_dark", 0.02)
+        arc_block(0.92, 1.66, 0.12, 0.45, 148, 302, "boucle", 0.11)
+        arc_block(1.42, 1.74, 0.2, 0.84, 146, 304, "boucle", 0.14)
+        for a, m, tilt in ((172, "terracotta", 0.2), (184, "mustard", -0.1), (276, "sage_fabric", 0.12)):
+            t = math.radians(a)
+            with group((math.sin(t) * 1.33, 0.62, math.cos(t) * 1.33), (0, t + math.pi, 0)):
+                soft((0.4, 0.38, 0.15), (0, 0, 0), (-0.25, 0, tilt), m, 0.07)
+    with group((0.35, 0, 0.35)):
+        slab(pebble(0.52, 0.4, 2.4, 0.05), 0.33, 0.05, "wood")
+        for x, z in ((-0.22, 0.05), (0.2, 0.12), (0.03, -0.17)):
+            cyl(0.06, 0.06, 0.31, (x, 0.175, z), mat="wood", segs=20, bevel=0.01)
+        small_book_stack((-0.16, 0.38, 0.02))
+        cup((0.2, 0.38, 0.1))
+    with group((0.92, 0, 0.0)):
+        slab(pebble(0.27, 0.24, 2.3, 0.05), 0.45, 0.045, "white")
+        cyl(0.09, 0.13, 0.44, (0, 0.23, 0), mat="white", segs=24, bevel=0.01)
+        vase((0, 0.495, 0), "sky_deep", 0.75)
+
+
+def corner_sofa():
+    """A modular corner sofa in sage, a brass lamp and a low walnut table."""
+    box((3.1, 0.014, 2.9), (0.15, 0.007, 0.15), mat="rug_blue", r=0.006)
+    for x, z, w, d in ((0.15, 1.42, 2.8, 0.03), (0.15, -1.12, 2.8, 0.03), (1.52, 0.15, 0.03, 2.57), (-1.22, 0.15, 0.03, 2.57)):
+        box((w, 0.006, d), (x, 0.0165, z), mat="rug_cream")
+    d, w = 0.88, 0.93
+    left = [(-1.45, z) for z in (-1.25 + w, -1.25 + 2 * w)]
+    back = [(x, -1.25) for x in (-1.45 + w, -1.45 + 2 * w)]
+    for x, z in [(-1.45, -1.25), *left, *back]:
+        box((w - 0.12, 0.09, d - 0.1), (x, 0.075, z), mat="wood_dark", r=0.01)
+        soft((w - 0.01, 0.2, d), (x, 0.21, z), mat="sage_deep", r=0.05)
+        soft((w - 0.03, 0.17, d - 0.06), (x + 0.02, 0.38, z + 0.02), mat="sage_fabric", r=0.07)
+    for x, z in [(-1.45, -1.25), *left]:
+        soft((0.24, 0.5, w - 0.03), (x - 0.36, 0.58, z), (0, 0, 0.1), "sage_fabric", 0.1)
+    for x, z in [(-1.42, -1.25), *back]:
+        soft((w - 0.03, 0.5, 0.24), (x, 0.58, z - 0.32), (-0.1, 0, 0), "sage_fabric", 0.1)
+    soft((0.8, 0.36, 0.2), (-1.42, 0.42, -1.25 + 2 * w + 0.44), mat="sage_fabric", r=0.09)
+    for x, z, ry, m in ((-1.12, 0.45, math.pi / 2, "mustard"), (-1.02, -0.85, math.pi / 4, "boucle"), (0.28, -0.93, 0.0, "terracotta")):
+        with group((x, 0.62, z), (0, ry, 0)):
+            soft((0.42, 0.4, 0.15), (0, 0, 0), (-0.28, 0, 0.08), m, 0.07)
+    with group((0.35, 0, 0.35)):
+        slab(pebble(0.5, 0.42, 5), 0.27, 0.06, "wood_dark", 0.02)
+        slab(pebble(0.42, 0.34, 5), 0.02, 0.05, "wood_dark", 0.01)
+        for x in (-0.36, 0.36):
+            for z in (-0.28, 0.28):
+                cyl(0.022, 0.022, 0.22, (x, 0.16, z), mat="gold", segs=10)
+        small_book_stack((-0.18, 0.33, -0.05), ("safe", "sand", "terracotta"), 0.5)
+        cup((0.24, 0.33, 0.12), "terracotta")
+        cup((0.1, 0.33, -0.2))
+    with group((1.05, 0, -1.4)):  # floor lamp
+        cyl(0.16, 0.17, 0.03, (0, 0.015, 0), mat="gold", segs=28, bevel=0.006)
+        tube([(0, 0.03, 0), (0, 0.7, 0), (0, 1.3, 0)], 0.013, "gold")
+        loft([[(r * math.sin(TAU * k / 28), y, r * math.cos(TAU * k / 28)) for k in range(28)] for r, y in ((0.24, 1.24), (0.17, 1.5), (0.03, 1.54))], "cream")
+
+
+def pebble_table():
+    """A big pebble-shaped oak table on a fluted base, with four round tub chairs."""
+    slab(pebble(0.98, 0.66, 2.5, 0.03), 0.71, 0.065, "wood", 0.024)
+    for x in (-0.42, 0.42):
+        cyl(0.2, 0.2, 0.68, (x, 0.36, 0), mat="wood_dark", segs=28)
+        with group((x, 0, 0)):
+            ribs(0.2, 0.36, 0.68, 20, "wood", 0.024)
+    laptop((-0.42, 0.79, 0.12), 0.35)
+    vase((0.12, 0.775, -0.1), "sky_deep", 1.0)
+    small_book_stack((0.55, 0.775, 0.12), ("terracotta", "cream"), 0.8)
+    cup((-0.05, 0.775, 0.3))
+    for x, z, turn, m, shade in ((-0.5, 1.12, 180, "terracotta_soft", "terracotta"), (0.5, 1.12, 180, "boucle", "boucle_shade"),
+                                 (-0.5, -1.12, 0, "boucle", "boucle_shade"), (0.5, -1.12, 0, "sage_fabric", "sage_deep")):
+        with group((x, 0, z), (0, math.radians(turn), 0)):
+            for k in range(4):
+                a = TAU * (k + 0.5) / 4
+                cyl(0.02, 0.014, 0.3, (math.sin(a) * 0.2, 0.15, math.cos(a) * 0.2), mat="wood", segs=10)
+            smooth(cyl(0.28, 0.25, 0.15, (0, 0.38, 0), mat=shade, segs=36, bevel=0.05))
+            arc_block(0.24, 0.35, 0.33, 0.77, 75, 285, m, 0.05, 22)
+
+
+# item name -> how to build it. "original" is what the office has today; it comes from build_office.py itself.
+PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture}
+PAINTINGS = {"arches": art_arches, "dunes": art_dunes, "botanical": art_botanical, "waves": art_waves}
+VAULTS = {"oak": oak_cabinet, "safe": safe, "lockers": color_lockers}
+LOUNGES = {"curved": curved_sofa, "corner": corner_sofa, "pebble": pebble_table}

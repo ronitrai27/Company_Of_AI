@@ -125,6 +125,23 @@ function axes(az: number, el: number) {
   };
 }
 
+const DIALOG = { width: 336 + 16, bottom: 440 }; // the space DecorDialog takes, top right
+const ROOM_FOR_IT = 90; // half the width of a thing we change
+
+/** How many pixels the room must move left so this point is not under the dialog. 0 if it is already free. */
+export function moveAside(
+  point: [number, number, number],
+  { az, el, x, y, fit }: View,
+  size: { width: number; height: number },
+) {
+  const { right, up } = axes(az, el);
+  const p = new Vector3(...point);
+  const left = size.width / 2 + (p.dot(right) - x) * fit;
+  const top = size.height / 2 - BAR / 2 - (p.dot(up) - y) * fit;
+  if (top > DIALOG.bottom) return 0;
+  return Math.max(0, left + ROOM_FOR_IT - (size.width - DIALOG.width));
+}
+
 /** Camera position and the point it looks at. */
 export function placeCamera({ az, el, x, y }: View) {
   const { right, up, back } = axes(az, el);

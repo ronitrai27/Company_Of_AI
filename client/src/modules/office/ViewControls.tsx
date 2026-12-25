@@ -7,6 +7,7 @@ import {
   Minimize,
   RotateCcw,
   RotateCw,
+  Sofa,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -16,7 +17,7 @@ import type { AgentLook } from "./agents";
 import { BackgroundList } from "./BackgroundList";
 import type { ZoomTo } from "./Camera";
 
-/** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
+/** The floating bar under the office. Closed it is only decor, full view, zoom and background; the arrow slides
  *  out the rest: the team, the room we are in, from which side, and moving. */
 export default function ViewControls({
   agents,
@@ -31,6 +32,8 @@ export default function ViewControls({
   onHand,
   background,
   onBackground,
+  decor,
+  onDecor,
 }: {
   agents: AgentLook[];
   onAgent: (agent: AgentLook) => void;
@@ -47,6 +50,9 @@ export default function ViewControls({
   /** position in BACKGROUNDS */
   background: number;
   onBackground: (background: number) => void;
+  /** the dialog for changing plants, paintings and furniture is open */
+  decor: boolean;
+  onDecor: () => void;
 }) {
   const [wide, setWide] = useState(false);
   const [popup, setPopup] = useState<"team" | "backgrounds" | null>(null);
@@ -116,7 +122,8 @@ export default function ViewControls({
               >
                 View all
               </button>
-              <AgentFaces agents={agents} onAgent={onAgent} />
+              {/* the others are behind "View all" */}
+              <AgentFaces agents={agents.slice(0, 3)} onAgent={onAgent} />
               <Line />
               {/* a small window has no space for the name; the RoomCards show it too */}
               <span className="flex items-center text-sm font-medium whitespace-nowrap text-neutral-900 max-[1300px]:hidden">
@@ -152,6 +159,25 @@ export default function ViewControls({
           </div>
 
           <div className="flex items-center gap-0.5">
+            {/* with its name, so people find out that the office can be changed */}
+            <button
+              type="button"
+              title="Change plants, paintings and furniture"
+              aria-expanded={decor}
+              onClick={() => {
+                setPopup(null);
+                onDecor();
+              }}
+              className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-inset ${
+                decor
+                  ? "bg-neutral-900 text-white focus-visible:ring-neutral-400"
+                  : "text-neutral-900 hover:bg-neutral-100"
+              }`}
+            >
+              <Sofa className="size-[18px]" aria-hidden="true" />
+              Decor
+            </button>
+            <Line />
             <Tool
               icon={full ? Minimize : Maximize}
               label={full ? "Leave full view" : "Full view"}

@@ -1,6 +1,7 @@
 "use client";
 
-// The office as baked in Blender (infra/blender/build_office.py -> public/models/office.glb).
+// The office as baked in Blender (infra/blender/build_decor.py -> public/models/decor/room.glb), without the
+// things the user can change: those are in OfficeDecor.tsx.
 // Lighting, soft shadows and textures are already painted into the model's textures, so every mesh uses
 // MeshBasicMaterial: no lighting maths per frame. Live content (boards, screens, sign, padlock, glass)
 // is drawn on top here, at the same coordinates as the Blender layout.
@@ -19,7 +20,7 @@ import {
   drawWindow,
 } from "./textures";
 
-const URL = "/models/office.glb";
+const URL = "/models/decor/room.glb";
 const LEFT_ONLY = ["wall_left"];
 const RIGHT_ONLY = ["wall_right", "wall_mgr"];
 
@@ -55,17 +56,19 @@ const OBJECTS: Record<
     id: "desk",
     label: { text: "Build", dot: "#3d6bff", at: [0.9, 2.0, 0.9] },
   },
-  obj_vault: {
-    id: "vault",
-    label: { text: "Vault", dot: "#2e9d5b", at: [4.6, 1.85, -4.62] },
-  },
   obj_manager: {
     id: "manager",
     label: { text: "Manager", dot: "#2f3a4a", at: [CX, 2.6, CZ - 0.8] },
   },
 };
 
-export function OfficeModel({ onSelect }: { onSelect: (id: string) => void }) {
+export function OfficeModel({
+  onSelect,
+  labels = true,
+}: {
+  onSelect: (id: string) => void;
+  labels?: boolean;
+}) {
   const { scene } = useGLTF(URL);
   const [hot, setHot] = useState<string | null>(null);
   const lockWiggle = useRef<() => void>(() => {});
@@ -115,6 +118,7 @@ export function OfficeModel({ onSelect }: { onSelect: (id: string) => void }) {
       />
       {Object.values(OBJECTS).map(
         (o) =>
+          labels &&
           o.label && (
             <Label
               key={o.id}

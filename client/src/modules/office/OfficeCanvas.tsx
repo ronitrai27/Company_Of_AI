@@ -5,7 +5,7 @@
 // - pixel ratio capped at 1.5, no realtime shadow maps (contact shadow is rendered once)
 // - fixed isometric camera: 2 angles + a little zoom, no free orbit
 // - labels are HTML overlays, not 3D text
-import { ContactShadows } from "@react-three/drei";
+import { ContactShadows, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
@@ -18,7 +18,10 @@ import {
   savedBackground,
 } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
+import { DecorDialog } from "./DecorDialog";
+import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
 import { MeetingModel } from "./MeetingModel";
+import { OfficeDecor } from "./OfficeDecor";
 import { OfficeModel } from "./OfficeModel";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
@@ -78,7 +81,6 @@ const INFO: Record<string, { title: string; body: string }> = {
     title: "Build desk",
     body: "Where an agent works on its own computer (sandbox).",
   },
-  vault: { title: "Vault", body: "Files and documents the crew produced." },
   screen: {
     title: "Screen",
     body: "Slides for the meeting. Later: what the agents present.",
@@ -107,6 +109,7 @@ export default function OfficeCanvas({
   const [hand, setHand] = useState(false); // dragging moves the room, and clicks do nothing
   const [background, setBackground] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
   const [showStats, setShowStats] = useState(false);
@@ -116,13 +119,36 @@ export default function OfficeCanvas({
   const go = (r: RoomId) => {
     setCalled(null);
     setSelected(null);
+    setDecor(null);
     setRoom(r);
+  };
+  /** Open the dialog for one place in the office. */
+  const change = (id: SlotId) => {
+    const slot = slotOf(id);
+    // get its models ready, so a choice shows at once
+    for (const item of ITEMS[slot.kind]) useGLTF.preload(modelOf(id, item.id));
+    if (slot.leftWall) {
+      // that wall is only seen from the right, and not in full view
+      setAngle(0);
+      setFull(false);
+    }
+    setSelected(null);
+    setDecor(id);
+  };
+  /** The Decor button: starts with the first thing you can change; its Next button shows the others. */
+  const toggleDecor = () => {
+    if (decor) return setDecor(null);
+    go("office");
+    change(SLOTS[0].id);
   };
   const select = (id: string) => {
     if (hand) return;
     if (id === "meeting") go("meeting");
     else if (id === "office") go("office");
-    else setSelected(id);
+    else {
+      setDecor(null);
+      setSelected(id);
+    }
   };
 
   /** An agent was clicked: it answers with its gesture, unless we are dragging the room. */
@@ -147,15 +173,19 @@ export default function OfficeCanvas({
     setBlockout(q.has("blockout"));
   }, []);
 
-  // Escape leaves full view, and so does leaving the page
+  // Escape closes the dialog, and then leaves full view
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      setFull(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (decor) setDecor(null);
+      else setFull(false);
     };
-  }, [setFull]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [decor, setFull]);
+
+  // leaving the page also leaves full view
+  useEffect(() => () => setFull(false), [setFull]);
 
   return (
     <div
@@ -201,7 +231,11 @@ export default function OfficeCanvas({
           <Suspense fallback={<Waiting onReady={onReady} />}>
             {room === "office" ? (
               <>
-                <OfficeModel onSelect={select} />
+                <OfficeModel onSelect={select} labels={!decor} />
+                <OfficeDecor
+                  picked={decor}
+                  onPick={(id) => !hand && change(id)}
+                />
                 {AGENTS.map((look) => (
                   <Agent
                     key={look.id}
@@ -224,6 +258,7 @@ export default function OfficeCanvas({
           full={full}
           zoomTo={zoomTo}
           hand={hand}
+          show={decor ? slotOf(decor).label : undefined}
           onSide={setSide}
         />
         {showStats && <Stats />}
@@ -243,6 +278,8 @@ export default function OfficeCanvas({
         onHand={setHand}
         background={background}
         onBackground={changeBackground}
+        decor={decor !== null}
+        onDecor={toggleDecor}
       />
 
       {selected && INFO[selected] && (
@@ -254,6 +291,14 @@ export default function OfficeCanvas({
             {INFO[selected].body}
           </div>
         </div>
+      )}
+
+      {decor && (
+        <DecorDialog
+          picked={decor}
+          onPick={change}
+          onClose={() => setDecor(null)}
+        />
       )}
     </div>
   );
