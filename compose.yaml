@@ -1,0 +1,60 @@
+# The whole app with one command, from the repo root:  docker compose up
+# Starts Postgres, applies db/*.sql, then builds and runs the web app on http://localhost:3000.
+# No .env is needed. If there is one, the keys named below are read from it.
+# Ports taken? Set WEB_PORT (for example in .env).
+name: ai-company
+
+include:
+  - infra/docker-compose.yml # the db service
+
+services:
+  # Runs once per start and exits. Applied migrations are skipped.
+  migrate:
+    build:
+      context: ./db
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        RUN pip install --no-cache-dir "psycopg[binary]>=3.2" "python-dotenv>=1.2"
+    command: python /work/db/migrate.py
+    environment:
+      DATABASE_URL: postgresql://postgres:localdev@db:5432/ai_company
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
+    volumes:
+      - ./db:/work/db:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./client
+    pull_policy: build # rebuild after `git pull`; unchanged layers come from the cache
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000" # this machine only: the database passwords are public
+    environment:
+      BETTER_AUTH_URL: http://localhost:${WEB_PORT:-3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$BETTER_AUTH_SECRET" ]; then
+          [ -s /data/auth-secret ] || node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))" > /data/auth-secret
+          export BETTER_AUTH_SECRET="$$(cat /data/auth-secret)"
+        fi
+        exec node_modules/.bin/next start
+    volumes:
+      - web-data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  web-data:
+    name: ai-company-web

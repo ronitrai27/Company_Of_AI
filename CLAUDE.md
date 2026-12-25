@@ -28,6 +28,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup, usage |
 | `infra/e2b/` | Python | E2B template for agent computers (`template.py`: desktop + Playwright + Chromium, 2 vCPU / 2 GiB) and the browser scripts baked into it |
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
+| `.github/` | YAML | CI for pull requests. `compose.yaml` at the root runs the whole app with `docker compose up` |
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |
 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
@@ -75,7 +76,8 @@ Small entries (one measurement, one bug) can be short, but still need the why, t
 Benchmark and test results go at the bottom of the test file that produced them (in `agent/voice/tests/` etc.), not in LEARNING.md.
 
 ## Commands
-Not set up yet. Fill this in as each part is scaffolded (local stack: `docker compose -f infra/docker-compose.yml up`).
+Fill this in as each part is scaffolded.
+- Whole app (database, migrations, web): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL` and `AUTH_DATABASE_URL`, see `.env.example`).
 - Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.

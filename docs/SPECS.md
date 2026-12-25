@@ -75,6 +75,7 @@ Must not be skipped even in MVP: tenant isolation, per-agent budgets, approvals 
 | `db/` | SQL | Migrations, RLS policies |
 | `infra/` | Terraform, Docker | Local compose, AWS, load tests |
 | `docs/` | Markdown | ADRs, benchmark results |
+| `.github/` | YAML | CI for pull requests (`compose.yaml` at the root runs the whole app) |
 
 ## 4. Tech stack (MVP → scale), on AWS
 

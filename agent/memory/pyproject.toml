@@ -3,6 +3,7 @@ name = "agent-memory"
 version = "0.1.0"
 description = "The memory every agent imports. Design: docs/MEMORY.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
 dependencies = [
     "langchain>=1.7.0",
     "openai>=2.0",

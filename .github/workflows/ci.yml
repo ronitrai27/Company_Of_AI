@@ -1,0 +1,74 @@
+# Runs on every pull request and on main. Needs no secrets.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    env:
+      BETTER_AUTH_SECRET: ci-only-not-a-real-secret-000000000000
+      BETTER_AUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm exec tsc --noEmit # after the build, which generates the route types
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_DB: ai_company
+          POSTGRES_PASSWORD: localdev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d ai_company"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://postgres:localdev@127.0.0.1:5432/ai_company
+      APP_DATABASE_URL: postgresql://app_user:localapp@127.0.0.1:5432/ai_company
+      AUTH_DATABASE_URL: postgresql://auth_user:localauth@127.0.0.1:5432/ai_company
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --locked pytest test_db_isolation.py test_auth_db.py test_memory.py
+        working-directory: agent/agents/test
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+        working-directory: server
+
+  # The one-command setup from the README, from an empty machine
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - run: curl --fail --retry 20 --retry-delay 2 --retry-all-errors http://localhost:3000/auth > /dev/null
+      - if: failure()
+        run: docker compose logs

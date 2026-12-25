@@ -1,4 +1,6 @@
-# Local stack. Start: docker compose -f infra/docker-compose.yml up -d --wait
+# Database (and optional gateway) for development. To run the whole app instead: `docker compose up`
+# from the repo root (compose.yaml includes this file).
+# Start the database: docker compose -f infra/docker-compose.yml up -d --wait
 # Stop (keeps data): docker compose -f infra/docker-compose.yml stop
 name: ai-company
 services:
@@ -33,7 +35,7 @@ services:
       GATEWAY_BIND: 0.0.0.0:8080
       CARGO_TARGET_DIR: /work/target-linux
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080" # set GATEWAY_PORT if 8080 is taken
     volumes:
       - ../server:/work
       - cargo:/usr/local/cargo/registry
@@ -43,7 +45,6 @@ services:
 
 volumes:
   cargo:
-    name: ai-company-cargo
-    external: true # shared with the test commands in server/README.md; create once: docker volume create ai-company-cargo
+    name: ai-company-cargo # shared with the test commands in server/README.md
   pg:
     name: ai-company-pg
