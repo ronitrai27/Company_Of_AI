@@ -10,15 +10,9 @@ import {
   useState,
 } from "react";
 import { DecorModel } from "./DecorModel";
-import {
-  itemIn,
-  modelOf,
-  SLOTS,
-  type Slot,
-  type SlotId,
-  useDecor,
-} from "./decor";
+import { itemIn, modelOf, SLOTS, type Slot, type SlotId } from "./decor";
 import { Label } from "./Label";
+import { useLook } from "./look";
 
 export function OfficeDecor({
   picked,
@@ -28,7 +22,7 @@ export function OfficeDecor({
   picked: SlotId | null;
   onPick: (slot: SlotId) => void;
 }) {
-  const placed = useDecor((s) => s.placed);
+  const placed = useLook((s) => s.placed);
   const [hot, setHot] = useState<SlotId | null>(null);
   const [ready, setReady] = useState(false); // from now on, a new item was chosen by the user
   useEffect(() => setReady(true), []);
@@ -87,7 +81,7 @@ export function OfficeDecor({
 /** Keeps the loading logo until every item is here, so the office never shows up half empty. */
 function WaitForAll() {
   const [first] = useState(() => {
-    const { placed } = useDecor.getState();
+    const { placed } = useLook.getState();
     return SLOTS.flatMap((slot) => {
       const item = itemIn(slot, placed);
       return item ? [modelOf(slot.id, item)] : [];

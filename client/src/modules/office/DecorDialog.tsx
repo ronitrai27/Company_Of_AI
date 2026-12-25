@@ -9,8 +9,8 @@ import {
   type SlotId,
   slotAfter,
   slotOf,
-  useDecor,
 } from "./decor";
+import { useLook } from "./look";
 
 /** Small, over the top right of the office: what can stand in the picked place. Next goes to the following place that can be changed. */
 export function DecorDialog({
@@ -22,7 +22,7 @@ export function DecorDialog({
   onPick: (slot: SlotId) => void;
   onClose: () => void;
 }) {
-  const { placed, place } = useDecor();
+  const { placed, place } = useLook();
   const slot = slotOf(picked);
   const next = slotAfter(picked);
   const now = itemIn(slot, placed);

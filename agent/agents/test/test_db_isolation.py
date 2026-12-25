@@ -36,6 +36,7 @@ MODEL = "text-embedding-3-small"
 TABLES = [
     "tenants", "users", "rooms", "agents", "episodes", "episode_summaries", "feedback", "dream_runs",
     "memories", "memory_versions", "memory_evidence", "memory_embeddings", "memory_uses",
+    "office_settings",
 ]
 APPEND_ONLY = ["episodes", "feedback", "memory_versions", "memory_evidence", "memory_uses"]
 
@@ -110,6 +111,7 @@ def seed_tenant(owner, app, name):
                   " VALUES (%s, %s, 1, %s, 'supports', 'No reply')", (tid, t["memory"], t["episode"]))
         c.execute("INSERT INTO memory_embeddings VALUES (%s, %s, %s, 1, '[1,0,0]')", (tid, t["memory"], MODEL))
         c.execute("INSERT INTO memory_uses VALUES (%s, %s, %s, 1, 1, 0.9)", (tid, t["episode"], t["memory"]))
+        c.execute("INSERT INTO office_settings (tenant_id) VALUES (%s)", (tid,))
         c.commit()
     return t
 

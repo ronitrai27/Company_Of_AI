@@ -1,30 +1,7 @@
-// Server only. Reads and saves a company's agent settings, always as that company's tenant
-// (row-level security, db/0001_core.sql).
-import { Pool, type PoolClient } from "pg";
+// Server only. Reads and saves a company's agent settings, always as that company's tenant.
+import { asTenant } from "@/modules/db/tenant";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
 import type { AgentSettings } from "./options";
-
-const pool = new Pool({ connectionString: process.env.APP_DATABASE_URL });
-
-async function asTenant<T>(
-  tenantId: string,
-  run: (db: PoolClient) => Promise<T>,
-) {
-  const db = await pool.connect();
-  try {
-    await db.query("BEGIN");
-    // `true` = only for this transaction, so the next user of this connection starts clean
-    await db.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-    const result = await run(db);
-    await db.query("COMMIT");
-    return result;
-  } catch (error) {
-    await db.query("ROLLBACK");
-    throw error;
-  } finally {
-    db.release();
-  }
-}
 
 /** Only the agents the user has changed. */
 export function loadAgents(tenantId: string) {

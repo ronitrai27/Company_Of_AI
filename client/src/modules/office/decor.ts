@@ -1,9 +1,6 @@
 // The things in the office that the user can change, what they can become, and what stands there now.
 // Models: public/models/decor/<slot>/<item>.glb, pictures: public/decor/<kind>_<item>.webp,
 // both made by infra/blender/build_decor.py.
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-
 type Kind = "plant" | "painting" | "vault" | "lounge";
 type Point = [number, number, number];
 
@@ -148,21 +145,6 @@ export const pictureOf = (kind: Kind, item: string) =>
   `/decor/${kind}_${item}.webp`;
 
 type Placed = Partial<Record<SlotId, string | null>>;
-
-/** What the user changed. It is kept on this computer, like the background. */
-export const useDecor = create<{
-  placed: Placed;
-  place: (slot: SlotId, item: string | null) => void;
-}>()(
-  persist(
-    (set) => ({
-      placed: {},
-      place: (slot, item) =>
-        set((s) => ({ placed: { ...s.placed, [slot]: item } })),
-    }),
-    { name: "office-decor", partialize: ({ placed }) => ({ placed }) },
-  ),
-);
 
 /** What stands in a slot now. Something we no longer have, or an empty place that must not be empty, gives the first item. */
 export function itemIn(slot: Slot, placed: Placed): string | null {

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/office-settings.schema.json",
+  "title": "Office settings (browser <-> client/src/app/api/office)",
+  "description": "How a company has set up its office. The whole value is sent each time, so sending it twice does no harm. The tenant comes from the login session, never from the body. GET returns null until something is saved. Stored in office_settings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["placed", "background"],
+  "properties": {
+    "placed": {
+      "type": "object",
+      "description": "Slot id to item id, or null for an emptied slot. Only changed slots are present. The ids are in client/src/modules/office/decor.ts.",
+      "additionalProperties": { "type": ["string", "null"] }
+    },
+    "background": {
+      "enum": ["white", "sky", "sunrise", "lavender", "lake", "dunes", "aurora"]
+    }
+  }
+}

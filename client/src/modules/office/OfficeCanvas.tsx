@@ -14,14 +14,11 @@ import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { useFullView } from "@/modules/shell/store";
 import { Agent } from "./Agent";
 import type { AgentId, AgentLook } from "./agents";
-import {
-  backgroundImage,
-  saveBackground,
-  savedBackground,
-} from "./backgrounds";
+import { BACKGROUNDS, backgroundImage } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
 import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
+import { loadLook, useLook } from "./look";
 import { MeetingModel } from "./MeetingModel";
 import { OfficeDecor } from "./OfficeDecor";
 import { OfficeModel } from "./OfficeModel";
@@ -106,7 +103,8 @@ export default function OfficeCanvas({
   const [zoomTo, setZoomTo] = useState<ZoomTo>({ n: 0, to: "in" });
   const { full, setFull } = useFullView();
   const [hand, setHand] = useState(false); // dragging moves the room, and clicks do nothing
-  const [background, setBackground] = useState(0);
+  const backgroundId = useLook((s) => s.background);
+  const background = BACKGROUNDS.findIndex((b) => b.id === backgroundId);
   const [selected, setSelected] = useState<string | null>(null);
   const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
@@ -172,13 +170,11 @@ export default function OfficeCanvas({
     openSheet(id);
     setCalled({ id, n: ++calls.current });
   };
-  const changeBackground = (i: number) => {
-    setBackground(i);
-    saveBackground(i);
-  };
+  const changeBackground = (i: number) =>
+    useLook.getState().setBackground(BACKGROUNDS[i].id);
 
   useEffect(() => {
-    setBackground(savedBackground());
+    loadLook();
     const q = new URLSearchParams(window.location.search);
     setShowStats(q.has("stats"));
     setBlockout(q.has("blockout"));

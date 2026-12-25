@@ -12,17 +12,3 @@ export const BACKGROUNDS = [
 
 export const backgroundImage = (i: number) =>
   i ? `url(/backgrounds/${BACKGROUNDS[i].id}.webp)` : undefined;
-
-const KEY = "office-background";
-
-/** Position in BACKGROUNDS of the one used last time on this computer. */
-export function savedBackground() {
-  const id = localStorage.getItem(KEY);
-  return Math.max(
-    0,
-    BACKGROUNDS.findIndex((b) => b.id === id),
-  );
-}
-
-export const saveBackground = (i: number) =>
-  localStorage.setItem(KEY, BACKGROUNDS[i].id);
