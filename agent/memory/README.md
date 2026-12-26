@@ -1,6 +1,6 @@
 # agent/memory
 
-The memory every agent imports, as `agent_memory`. Design and reasons: [docs/MEMORY.md](../../docs/MEMORY.md).
+The memory every agent imports, as `agent_memory`.
 
 | File | What it does |
 |---|---|

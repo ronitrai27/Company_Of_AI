@@ -1,6 +1,20 @@
-import { House, type LucideIcon } from "lucide-react";
+import type { ComponentType } from "react";
+import { HomeIcon, SettingsIcon } from "./icons";
+
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+};
 
 /** The sidebar links. The breadcrumbs take their names from here too. */
-export const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/home", label: "Home", icon: House },
+export const NAV: NavItem[] = [
+  { href: "/home", label: "Home", icon: HomeIcon },
 ];
+
+/** Sits at the bottom of the sidebar, above the user. */
+export const SETTINGS: NavItem = {
+  href: "/settings",
+  label: "Settings",
+  icon: SettingsIcon,
+};

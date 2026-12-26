@@ -32,7 +32,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
             >
               {title}
             </h2>
-            <p className="mt-0.5 text-sm text-neutral-500">
+            <p className="mt-0.5 text-sm text-neutral-600">
               {done} of {tasks.length} done
               {due && (
                 <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">
@@ -46,7 +46,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
             aria-label="Close"
             title="Close"
             onClick={onClose}
-            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-500 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900"
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-600 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -64,7 +64,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
             <li key={step} className="flex items-center gap-2">
               {i > 0 && (
                 <ArrowRight
-                  className="size-4 text-neutral-400"
+                  className="size-4 text-neutral-600"
                   aria-hidden="true"
                 />
               )}
@@ -75,7 +75,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
           ))}
         </ol>
 
-        <ul className="mt-5 divide-y divide-neutral-100 border-y border-neutral-100">
+        <ul className="mt-5 divide-y divide-neutral-300 border-y border-neutral-300">
           {tasks.map((task) => (
             <li key={task.text} className="flex items-center gap-3 py-2.5">
               <span
@@ -90,7 +90,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
                 )}
               </span>
               <span
-                className={`text-sm ${task.done ? "text-neutral-400 line-through" : ""}`}
+                className={`text-sm ${task.done ? "text-neutral-600 line-through" : ""}`}
               >
                 {task.text}
               </span>

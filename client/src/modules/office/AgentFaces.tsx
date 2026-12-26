@@ -71,7 +71,7 @@ function Person({ agent, soon }: { agent: Teammate; soon?: boolean }) {
           <Face agent={agent} />
         </span>
         {soon && (
-          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-neutral-200 bg-white px-2 text-[11px] leading-[18px] font-medium text-neutral-600">
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-neutral-300 bg-white px-2 text-[11px] leading-[18px] font-medium text-neutral-600">
             Soon
           </span>
         )}
@@ -79,7 +79,7 @@ function Person({ agent, soon }: { agent: Teammate; soon?: boolean }) {
       <span className="mt-2.5 text-sm font-medium text-neutral-900">
         {agent.name}
       </span>
-      <span className="text-xs text-neutral-500">{agent.job}</span>
+      <span className="text-xs text-neutral-600">{agent.job}</span>
     </>
   );
 }

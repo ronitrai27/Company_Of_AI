@@ -20,7 +20,7 @@ export function BackgroundList({
             className={`group w-full cursor-pointer rounded-xl p-1.5 text-center text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
               i === background
                 ? "text-neutral-900"
-                : "text-neutral-500 hover:text-neutral-900"
+                : "text-neutral-600 hover:text-neutral-900"
             }`}
           >
             <span

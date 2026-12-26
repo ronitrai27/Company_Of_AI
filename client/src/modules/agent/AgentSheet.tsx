@@ -5,7 +5,7 @@ import Image from "next/image";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AgentLook } from "@/modules/office/agents";
-import { RoleArt, WorkArt } from "./art";
+import { OpenAILogo, RoleArt, WorkArt } from "./art";
 import { Dropdown } from "./Dropdown";
 import {
   type AgentSettings,
@@ -15,6 +15,9 @@ import {
   NAME_MAX,
   VOICES,
 } from "./options";
+
+// every model we offer today is OpenAI's
+const MODEL_OPTIONS = MODELS.map((m) => ({ ...m, icon: <OpenAILogo /> }));
 
 export function AgentSheet({
   agent,
@@ -56,9 +59,9 @@ export function AgentSheet({
       role="dialog"
       aria-label={`${saved.name}, ${agent.job}`}
       tabIndex={-1}
-      className="absolute inset-y-0 right-0 z-30 flex w-110 max-w-full flex-col border-l border-neutral-200 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
+      className="absolute inset-y-0 right-0 z-30 flex w-110 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
     >
-      <header className="mx-4 flex items-center gap-3 border-b border-neutral-200 py-3">
+      <header className="mx-4 flex items-center gap-3 border-b border-neutral-300 py-3">
         <span
           className="size-12 shrink-0 overflow-hidden rounded-full"
           style={{ backgroundColor: `${agent.color}38` }}
@@ -76,21 +79,21 @@ export function AgentSheet({
           <h2 className="truncate text-base leading-tight font-semibold tracking-tight text-neutral-900">
             {saved.name}
           </h2>
-          <p className="truncate text-[13px] text-neutral-500">{agent.job}</p>
+          <p className="truncate text-[13px] text-neutral-600">{agent.job}</p>
         </div>
         <button
           type="button"
           aria-label="Close"
           title="Close"
           onClick={onClose}
-          className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 ${ring}`}
+          className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 ${ring}`}
         >
           <X className="size-4" aria-hidden="true" />
         </button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4">
-        <dl className="border-b border-neutral-200 py-2">
+        <dl className="border-b border-neutral-300 py-2">
           <Fact art={<RoleArt />} label="Role" value={agent.job} />
           <Fact art={<WorkArt />} label="Work" value={agent.work} />
         </dl>
@@ -135,7 +138,7 @@ export function AgentSheet({
               id={id}
               value={form.model}
               onChange={(model) => change({ model })}
-              options={MODELS}
+              options={MODEL_OPTIONS}
             />
           )}
         </Section>
@@ -148,7 +151,7 @@ export function AgentSheet({
               </p>
               <label
                 htmlFor={id}
-                className="mt-2 mb-1 block text-xs font-medium text-neutral-500"
+                className="mt-2 mb-1 block text-xs font-medium text-neutral-600"
               >
                 Your extra instructions
               </label>
@@ -161,7 +164,7 @@ export function AgentSheet({
                 onChange={(e) => change({ instructions: e.target.value })}
                 className={`${field} h-auto resize-y py-2 leading-relaxed`}
               />
-              <p className="mt-1 text-right text-xs text-neutral-400 tabular-nums">
+              <p className="mt-1 text-right text-xs text-neutral-600 tabular-nums">
                 {form.instructions.length} / {INSTRUCTIONS_MAX}
               </p>
             </>
@@ -173,15 +176,15 @@ export function AgentSheet({
             Connected apps
           </h3>
           <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 px-3 py-3">
-            <Plug className="size-4 text-neutral-400" aria-hidden="true" />
-            <p className="text-[13px] text-neutral-500">
+            <Plug className="size-4 text-neutral-600" aria-hidden="true" />
+            <p className="text-[13px] text-neutral-600">
               No apps connected yet
             </p>
           </div>
         </section>
       </div>
 
-      <footer className="flex justify-end gap-2 border-t border-neutral-200 px-4 py-3">
+      <footer className="flex justify-end gap-2 border-t border-neutral-300 px-4 py-3">
         <button
           type="button"
           onClick={onClose}
@@ -193,7 +196,7 @@ export function AgentSheet({
           type="button"
           onClick={save}
           disabled={!dirty || !name || busy}
-          className={`flex h-9 min-w-28 cursor-pointer items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-500 ${ring}`}
+          className={`flex h-9 min-w-28 cursor-pointer items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -209,7 +212,7 @@ export function AgentSheet({
 
 const ring = "outline-none focus-visible:ring-2 focus-visible:ring-neutral-900";
 const field =
-  "h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 focus:border-neutral-900";
+  "h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-600 focus:border-neutral-900";
 
 function Fact({
   art,
@@ -224,7 +227,7 @@ function Fact({
     <div className="flex items-center gap-2.5 py-1">
       {art}
       <div className="min-w-0">
-        <dt className="text-xs text-neutral-500">{label}</dt>
+        <dt className="text-xs text-neutral-600">{label}</dt>
         <dd className="text-[13px] leading-snug text-neutral-900">{value}</dd>
       </div>
     </div>
@@ -240,7 +243,7 @@ function Section({
 }) {
   const id = useId();
   return (
-    <section className="border-b border-neutral-200 py-3">
+    <section className="border-b border-neutral-300 py-3">
       <label
         htmlFor={id}
         className="mb-1.5 block text-[13px] font-medium text-neutral-900"

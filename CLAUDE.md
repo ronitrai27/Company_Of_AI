@@ -54,6 +54,7 @@ Do not add new top-level folders or deep nesting without updating this table and
 - Rust: axum + tokio, sqlx (compile-checked SQL), `tracing` for logs, `thiserror` for errors, no `unwrap()` outside tests.
 - Python: 3.12+, `uv` for deps, Pydantic models for every boundary, `ruff` + `mypy`.
 - TS: strict mode, Zustand for client state, zod for parsing server events.
+- UI colours (light pages): borders and dividers are always `border-neutral-300`, never lighter. The lightest text, icon or placeholder is `text-neutral-600`. The sidebar drawings (`shell/icons.tsx`) are the exception: soft grey lines, never dark.
 - SQL: plain numbered migrations in `db/`, never edit an applied migration.
 - Commit messages: imperative, scoped (`gateway: add ws replay`).
 - Temporal: workflow code is deterministic (no I/O, no `datetime.now()`, no random); all I/O lives in activities. Long-lived agent workflows use Continue-As-New.

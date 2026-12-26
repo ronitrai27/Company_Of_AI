@@ -1,6 +1,6 @@
 "use client";
 
-// "View demo": a short tour of the office, the same recording as docs/demo.gif.
+// "View demo": a short tour of the office, the same recording as .github/images/demo.gif.
 import gsap from "gsap";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";

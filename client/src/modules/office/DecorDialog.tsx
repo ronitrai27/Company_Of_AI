@@ -47,7 +47,7 @@ export function DecorDialog({
           >
             {slot.name}
           </h2>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-neutral-600">
             {SLOTS.indexOf(slot) + 1} of {SLOTS.length} things you can change
           </p>
         </div>
@@ -96,7 +96,7 @@ export function DecorDialog({
         )}
       </ul>
 
-      <footer className="border-t border-neutral-200 px-4 py-3">
+      <footer className="border-t border-neutral-300 px-4 py-3">
         <button
           type="button"
           onClick={() => onPick(next.id)}
@@ -129,7 +129,7 @@ const Choice = ({
       className={`group w-full cursor-pointer rounded-xl border p-1 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 ${
         on
           ? "border-neutral-900"
-          : "border-neutral-200 hover:border-neutral-400"
+          : "border-neutral-300 hover:border-neutral-400"
       }`}
     >
       <span className="block aspect-square rounded-lg bg-neutral-100 p-1.5">

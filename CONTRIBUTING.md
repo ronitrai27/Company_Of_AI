@@ -1,6 +1,8 @@
 # Contributing
 
-Thanks for helping. Read [docs/SPECS.md](docs/SPECS.md) for what we are building. For anything bigger than a small fix, open an issue first so we can agree on the approach.
+Thanks for helping. The [README](README.md) says what we are building and how it fits together. For anything bigger than a small fix, open an issue first so we can agree on the approach.
+
+First time here? Pick one of the [good first issues](README.md#good-first-issues) and comment on it, or open an issue saying which one you took, so two people do not do the same work. Be kind: we follow a [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Run it for development
 

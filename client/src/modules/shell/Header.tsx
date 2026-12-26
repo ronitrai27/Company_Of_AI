@@ -21,11 +21,11 @@ export default function Header() {
     <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-14 items-center px-5">
       <nav aria-label="Breadcrumb" className="pointer-events-auto">
         <ol className="flex items-center gap-1.5 text-sm">
-          <li className="text-neutral-500">Aikya</li>
+          <li className="text-neutral-600">Aikya</li>
           {crumbs.map(({ href, label }, i) => (
             <li key={href} className="flex items-center gap-1.5">
               <ChevronRight
-                className="size-3.5 text-neutral-400"
+                className="size-3.5 text-neutral-600"
                 aria-hidden="true"
               />
               {i === crumbs.length - 1 ? (
@@ -38,7 +38,7 @@ export default function Header() {
               ) : (
                 <Link
                   href={href}
-                  className="text-neutral-500 hover:text-neutral-900"
+                  className="text-neutral-600 hover:text-neutral-900"
                 >
                   {label}
                 </Link>

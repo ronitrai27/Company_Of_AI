@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AikyaLogo } from "@/modules/brand/AikyaMark";
-import { NAV } from "./nav";
+import { NAV, type NavItem, SETTINGS } from "./nav";
 import { useFullView } from "./store";
 import UserCard, { type ShellUser } from "./UserCard";
 
@@ -23,7 +23,6 @@ export default function Sidebar({
   user: ShellUser;
   startOpen: boolean;
 }) {
-  const pathname = usePathname();
   const [wide, setWide] = useState(startOpen);
   const [search, setSearch] = useState("");
   const { full, setFull } = useFullView();
@@ -59,20 +58,20 @@ export default function Sidebar({
             onClick={toggle}
             aria-label="Toggle sidebar"
             title="Toggle sidebar"
-            className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-900 ${focusRing}`}
+            className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-200/70 hover:text-neutral-900 ${focusRing}`}
           >
             <PanelLeft className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="pb-3 text-center text-[13px] whitespace-nowrap text-neutral-500 rail:hidden">
+        <p className="pb-3 text-center text-[13px] whitespace-nowrap text-neutral-600 rail:hidden">
           Your company, always on
         </p>
         <div className="shrink-0 border-b border-neutral-300 px-3 pb-3">
           {/* on the rail only the icon shows, and clicking it opens the sidebar */}
           <label
             title="Search"
-            className="flex h-9 cursor-text items-center gap-2 rounded-lg border border-neutral-300 bg-white px-[10px] text-neutral-500 focus-within:border-neutral-900 rail:cursor-pointer"
+            className="flex h-9 cursor-text items-center gap-2 rounded-lg border border-neutral-300 bg-white px-[10px] text-neutral-600 focus-within:border-neutral-900 rail:cursor-pointer"
           >
             <Search className="size-4 shrink-0" aria-hidden="true" />
             <input
@@ -82,46 +81,51 @@ export default function Sidebar({
               onFocus={() => !open && toggle()}
               placeholder="Search"
               aria-label="Search"
-              className="w-full min-w-0 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-500 rail:opacity-0"
+              className="w-full min-w-0 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-600 rail:opacity-0"
             />
           </label>
         </div>
 
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pt-3">
           <ul className="flex flex-col gap-1">
-            {links.map(({ href, label, icon: Icon }) => {
-              const active =
-                pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    title={label}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex h-10 items-center gap-3 rounded-lg border px-[10px] text-sm font-medium whitespace-nowrap transition-colors ${focusRing} ${
-                      active
-                        ? "border-neutral-300 bg-white text-neutral-900"
-                        : "border-transparent text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-900"
-                    }`}
-                  >
-                    <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-                    <span className="rail:sr-only">{label}</span>
-                  </Link>
-                </li>
-              );
-            })}
+            {links.map((item) => (
+              <li key={item.href}>
+                <SideLink item={item} />
+              </li>
+            ))}
           </ul>
           {links.length === 0 && (
-            <p className="px-[10px] text-sm text-neutral-500 rail:hidden">
+            <p className="px-[10px] text-sm text-neutral-600 rail:hidden">
               Nothing called "{search.trim()}"
             </p>
           )}
         </nav>
 
-        <div className="shrink-0 p-3">
+        <div className="flex shrink-0 flex-col gap-2 p-3">
+          <SideLink item={SETTINGS} />
           <UserCard user={user} />
         </div>
       </aside>
     </div>
+  );
+}
+
+function SideLink({ item: { href, label, icon: Icon } }: { item: NavItem }) {
+  const pathname = usePathname();
+  const active = pathname === href || pathname.startsWith(`${href}/`);
+  return (
+    <Link
+      href={href}
+      title={label}
+      aria-current={active ? "page" : undefined}
+      className={`flex h-10 items-center gap-3 rounded-lg border px-[7px] text-sm font-medium whitespace-nowrap text-neutral-900 transition-colors ${focusRing} ${
+        active
+          ? "border-neutral-300 bg-white"
+          : "border-transparent hover:bg-neutral-200/70"
+      }`}
+    >
+      <Icon className="size-6 shrink-0" />
+      <span className="rail:sr-only">{label}</span>
+    </Link>
   );
 }

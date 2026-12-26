@@ -6,7 +6,7 @@ export default function ScreenTooSmall() {
   return (
     <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-white p-8 text-center font-sans min-[1200px]:hidden">
       <AikyaLogo className="mb-4 text-xl text-neutral-900" />
-      <Monitor className="size-8 text-neutral-400" aria-hidden="true" />
+      <Monitor className="size-8 text-neutral-600" aria-hidden="true" />
       <h1 className="text-lg font-semibold text-neutral-900">
         Open Aikya on a bigger screen
       </h1>

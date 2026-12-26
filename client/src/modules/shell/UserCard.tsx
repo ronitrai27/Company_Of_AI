@@ -22,7 +22,7 @@ export default function UserCard({ user }: { user: ShellUser }) {
         <p className="truncate text-sm font-medium text-neutral-900">
           {user.name}
         </p>
-        <p className="truncate text-xs text-neutral-500">{detail}</p>
+        <p className="truncate text-xs text-neutral-600">{detail}</p>
       </div>
     </div>
   );

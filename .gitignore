@@ -1,3 +1,6 @@
+# private notes and design docs: kept on the maintainer's machine
+/docs/
+
 # env / secrets
 .env
 .env.*

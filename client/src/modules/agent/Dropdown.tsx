@@ -1,18 +1,21 @@
 // A select we can style: a button that opens a list. Mouse and keyboard (arrows, Home, End, Enter,
 // Escape, Tab) work as in the native one.
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export function Dropdown({
   id,
   value,
   onChange,
   options,
+  aria,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
-  options: { id: string; name: string; note: string }[];
+  options: { id: string; name: string; note?: string; icon?: ReactNode }[];
+  /** its name, when there is no <label> for it */
+  aria?: React.AriaAttributes;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // what Enter would pick
@@ -73,6 +76,7 @@ export function Dropdown({
         id={id}
         type="button"
         role="combobox"
+        {...aria}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
@@ -86,12 +90,13 @@ export function Dropdown({
             : "border-neutral-300 hover:border-neutral-400"
         }`}
       >
+        {chosen?.icon}
         <span className="font-medium text-neutral-900">{chosen?.name}</span>
-        <span className="min-w-0 flex-1 truncate text-neutral-500">
+        <span className="min-w-0 flex-1 truncate text-neutral-600">
           {chosen?.note}
         </span>
         <ChevronDown
-          className={`size-4 shrink-0 text-neutral-500 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          className={`size-4 shrink-0 text-neutral-600 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
           aria-hidden="true"
         />
       </button>
@@ -102,7 +107,7 @@ export function Dropdown({
           id={`${id}-list`}
           role="listbox"
           tabIndex={-1}
-          className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-56 origin-top overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0"
+          className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-56 origin-top overflow-y-auto rounded-xl border border-neutral-300 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0"
         >
           {options.map((o, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled by the button, which keeps focus
@@ -119,8 +124,9 @@ export function Dropdown({
                 i === active ? "bg-neutral-100" : ""
               }`}
             >
+              {o.icon}
               <span className="font-medium text-neutral-900">{o.name}</span>
-              <span className="min-w-0 flex-1 truncate text-neutral-500">
+              <span className="min-w-0 flex-1 truncate text-neutral-600">
                 {o.note}
               </span>
               {o.id === value && (
