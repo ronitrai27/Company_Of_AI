@@ -87,5 +87,6 @@ Fill this in as each part is scaffolded.
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
+- Landing page pictures (hill, clouds, flowers): `blender -b --factory-startup --python infra/blender/build_landing_scene.py -- meadow` (other layers and `--preview` are in the file's top comment).
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

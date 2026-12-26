@@ -1,0 +1,247 @@
+.hero {
+  position: relative;
+  height: 100svh;
+  min-height: 600px;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  background: linear-gradient(
+    #1f6fc4,
+    #2f82d0 26%,
+    #5ea8e2 46%,
+    #b9def2 62%,
+    #d8ecf3
+  );
+}
+
+/* ---------- the sky ---------- */
+.cloud {
+  position: absolute;
+  pointer-events: none;
+}
+.cloud img {
+  width: 100%;
+  height: auto;
+}
+.left {
+  left: -7%;
+  top: 25%;
+  width: max(27vw, 220px);
+}
+.right {
+  right: -6%;
+  top: 13%;
+  width: max(33vw, 260px);
+}
+.low {
+  left: 63%;
+  bottom: 40%;
+  width: max(46vw, 420px);
+  opacity: 0.85;
+}
+
+/* ---------- the hill ---------- */
+.land,
+.fill {
+  position: absolute;
+  inset: 0;
+}
+/* a little bigger than the screen, so following the mouse never shows an edge */
+.fill {
+  inset: -10px;
+  container-type: size;
+}
+/* The same sum as frame() in hill.ts, so that the picture and the 3D camera agree. */
+.fill > img {
+  --w: max(100cqw, 130cqh);
+  --h: calc(var(--w) * 9 / 16);
+  position: absolute;
+  left: calc((100cqw - var(--w)) / 2);
+  top: max(0.62 * (100cqh - var(--h)), 100cqh - var(--h));
+  width: var(--w);
+  max-width: none;
+  height: var(--h);
+}
+
+.bubble {
+  position: absolute;
+  z-index: 1;
+  padding: 0.5em 0.85em;
+  border-radius: 1.1em 1.1em 1.1em 0.3em;
+  color: #17324f;
+  background: #fff;
+  font:
+    500 clamp(12px, 1vw, 15px) / 1.3 var(--font-landing),
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: 0 100%;
+}
+
+/* ---------- blurred flowers next to the camera ---------- */
+.front {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.front > div {
+  position: absolute;
+  bottom: -5%;
+  width: max(100vw, 760px);
+}
+.front_left {
+  left: -3%;
+}
+.front_right {
+  right: -3%;
+}
+.front img {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  transform-origin: 50% 100%;
+}
+
+/* ---------- the words ---------- */
+.words {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(20px, 3.4svh, 34px) 24px 0;
+  text-align: center;
+  font-family: var(--font-landing), sans-serif;
+  pointer-events: none;
+}
+.words a,
+.words button {
+  pointer-events: auto;
+}
+.words h1 {
+  margin-top: clamp(24px, 6.4svh, 72px);
+  font-size: clamp(44px, min(7.2vw, 12.4svh), 124px);
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+/* room for the tails of g and y, and the last letter, inside each line's mask */
+.words h1 > div {
+  padding: 0 0.06em 0.09em;
+  margin-bottom: -0.09em;
+}
+.words p {
+  max-width: 34em;
+  margin-top: clamp(14px, 2.4svh, 24px);
+  font-size: clamp(16px, 1.3vw, 20px);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: clamp(18px, 3svh, 30px);
+}
+.actions > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    translate 0.25s cubic-bezier(0.3, 1.6, 0.5, 1),
+    background-color 0.2s;
+}
+.actions > button {
+  color: #14406f;
+  background: #fff;
+}
+.actions > a {
+  color: #fff;
+  background: #123a66;
+}
+.actions > a:hover {
+  background: #0c2c50;
+}
+.actions > *:hover {
+  translate: 0 -3px;
+}
+.actions > *:active {
+  translate: 0 1px;
+}
+.actions > *:focus-visible,
+.demo button:focus-visible {
+  outline: 3px solid #ffd75a;
+  outline-offset: 3px;
+}
+
+/* ---------- the film ---------- */
+.demo {
+  width: min(1040px, 100vw - 32px);
+  max-width: none;
+  margin: auto;
+  overflow: visible;
+  background: none;
+}
+.demo::backdrop {
+  background: rgb(12 38 70 / 0.72);
+}
+.demo video {
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  background: #fff;
+}
+.demo button {
+  position: absolute;
+  right: 0;
+  top: -52px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: #14406f;
+  background: #fff;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .words {
+    padding-inline: 16px;
+  }
+  .actions > * {
+    height: 48px;
+    padding: 0 17px;
+    font-size: 15px;
+  }
+  .right {
+    right: -28%;
+    top: 40%;
+  }
+  .left {
+    left: -26%;
+    top: 46%;
+  }
+}
+
+/* The words wait for GSAP, which splits them up. If it never comes, they show on their own. */
+@media (prefers-reduced-motion: no-preference) {
+  .words {
+    visibility: hidden;
+    animation: show 0s 4s forwards;
+  }
+}
+@keyframes show {
+  to {
+    visibility: visible;
+  }
+}
