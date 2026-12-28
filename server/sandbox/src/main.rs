@@ -50,11 +50,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let bind = env_or("SANDBOX_BIND", "127.0.0.1:8090");
     let listener = tokio::net::TcpListener::bind(&bind).await?;
+    let shutdown = shutdown_signal()?;
     tracing::info!(%bind, "sandbox controller listening");
     axum::serve(listener, router(AppState { ctl, token: Arc::new(token) }))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
 }
+
+fn shutdown_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+
+    Ok(async move {
+        #[cfg(unix)]
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {},
+            _ = terminate.recv() => {},
+        }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+
+        tracing::info!("sandbox draining open requests before shutdown");
+    })
+}
+
+#[cfg(all(test, unix))]
+#[path = "../../graceful_shutdown_test.rs"]
+mod graceful_shutdown_test;

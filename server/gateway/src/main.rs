@@ -29,11 +29,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool: PgPool::connect(&database_url).await?,
     };
     let listener = TcpListener::bind(&bind).await?;
+    let shutdown = shutdown_signal()?;
     tracing::info!(%bind, "gateway listening");
     axum::serve(listener, router(app, web_origin))
-        .with_graceful_shutdown(async {
-            tokio::signal::ctrl_c().await.ok();
-        })
+        .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
 }
+
+fn shutdown_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+
+    Ok(async move {
+        #[cfg(unix)]
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {},
+            _ = terminate.recv() => {},
+        }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+
+        tracing::info!("gateway draining open requests before shutdown");
+    })
+}
+
+#[cfg(all(test, unix))]
+#[path = "../../graceful_shutdown_test.rs"]
+mod graceful_shutdown_test;
