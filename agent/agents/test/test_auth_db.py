@@ -13,7 +13,6 @@ import psycopg
 import pytest
 from psycopg import errors
 from psycopg.conninfo import make_conninfo
-
 from test_db_isolation import one, session, urls  # noqa: F401  (urls is a fixture)
 
 

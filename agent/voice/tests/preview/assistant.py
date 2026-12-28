@@ -15,7 +15,13 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentState, ModelFallbackMiddleware, ModelRequest, after_model, dynamic_prompt
+from langchain.agents.middleware import (
+    AgentState,
+    ModelFallbackMiddleware,
+    ModelRequest,
+    after_model,
+    dynamic_prompt,
+)
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI

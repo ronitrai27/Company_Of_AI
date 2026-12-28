@@ -68,9 +68,10 @@ MATS: dict[str, bpy.types.Material] = {}
 
 def _tree(mat: bpy.types.Material):
     if hasattr(mat, "use_nodes"):
+        # Some Blender builds expose this property but refuse to set it.
         try:
             mat.use_nodes = True
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
     return mat.node_tree
 
@@ -430,9 +431,10 @@ def setup_lighting(cx: float = 0.0) -> None:
                     scene.cycles.device = "GPU"
                     log(f"bake device: GPU {t} {[g.name for g in gpus]}")
                     break
-            except Exception:
+            # Unsupported backends can fail at either device assignment or discovery.
+            except Exception:  # noqa: BLE001, S112
                 continue
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - CPU baking remains available if GPU setup fails.
         log(f"GPU setup failed, using CPU: {e}")
     scene.cycles.samples = ARGS.samples
     scene.cycles.use_denoising = False
@@ -585,8 +587,11 @@ def finish(out: Path, sheets: dict[str, list[str]], cx: float = 0.0, blend_name:
         ob.select_set(True)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    kw = dict(filepath=str(out), export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
-              export_normals=False, export_texcoords=True, export_materials="EXPORT", export_image_format="WEBP")
+    kw = {
+        "filepath": str(out), "export_format": "GLB", "use_selection": True,
+        "export_apply": True, "export_yup": True, "export_normals": False,
+        "export_texcoords": True, "export_materials": "EXPORT", "export_image_format": "WEBP",
+    }
     try:
         bpy.ops.export_scene.gltf(**kw, export_image_quality=82)
     except TypeError:

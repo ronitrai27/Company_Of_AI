@@ -240,7 +240,7 @@ class TTS:
                     try:
                         await self._speak(gen, text, turn)
                         break
-                    except Exception as e:  # socket dropped: reconnect once
+                    except Exception as e:  # noqa: BLE001 - A failed TTS attempt reconnects once.
                         print(f"  [tts] {type(e).__name__}: {e} -> reconnecting")
                         await self.connect(self.voice)
             if self.q.empty():
@@ -371,7 +371,7 @@ class VoiceLoop:
                     out["is_task"] = a.probability
             turn.decision = out
             self.costs.dec_in += d.usage.input_tokens if d.usage else 0
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Record decision failures in the measured turn.
             turn.decision = {"error": str(e)[:120], "ms": round((now() - t0) * 1000)}
 
     async def reply(self, turn: Turn, text: str) -> None:
@@ -422,7 +422,7 @@ class VoiceLoop:
     async def handle_turn(self, turn: Turn, stt: STTTurn) -> None:
         try:
             text = await asyncio.wait_for(stt.result(), 10)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Log and skip the failed STT turn.
             print(f"  [stt] failed: {type(e).__name__}: {e}")
             return
         if not text:

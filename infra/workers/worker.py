@@ -58,7 +58,7 @@ async def main(names: list[str]) -> None:
     agent = PracticeAgent(float(os.environ.get("PRACTICE_PACE") or 1.5))  # the Manager takes this place
     async with make_pool(url) as pool:
         workers = [make_worker(client, pool, agent, queue) for queue in names or QUEUES.values()]
-        logging.info("ready: %s", ", ".join(names or QUEUES.values()))
+        logging.getLogger(__name__).info("ready: %s", ", ".join(names or QUEUES.values()))
         dispatcher = Dispatcher(client, pool, url, QUEUES)
         await asyncio.gather(dispatcher.run(), *(worker.run() for worker in workers))
 

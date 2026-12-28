@@ -26,7 +26,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "db"))
 load_dotenv(ROOT / ".env")
 
-from migrate import migrate  # noqa: E402
+from migrate import migrate
 
 TEAM = [("rox", "Manager"), ("riya", "Product manager"), ("sara", "GTM"), ("karan", "Researcher")]
 

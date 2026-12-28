@@ -12,7 +12,15 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from assistant import Assistant
 from background import Desk
-from conversation import Conversation, Line, cut_sentences, is_listening_noise, script_language, spoken_language, yes_or_no
+from conversation import (
+    Conversation,
+    Line,
+    cut_sentences,
+    is_listening_noise,
+    script_language,
+    spoken_language,
+    yes_or_no,
+)
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from talker import Talker

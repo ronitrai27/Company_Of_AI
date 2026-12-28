@@ -28,11 +28,11 @@ WHAT, *REST = sys.argv[sys.argv.index("--") + 1 :]
 sys.argv = [sys.argv[0], "--"]  # office_lib reads the arguments too
 sys.path.insert(0, str(HERE))
 
-import bpy  # noqa: E402
-import decor_items as items  # noqa: E402
-import numpy as np  # noqa: E402
-import office_lib as lib  # noqa: E402
-from mathutils import Matrix, Vector  # noqa: E402
+import bpy
+import decor_items as items
+import numpy as np
+import office_lib as lib
+from mathutils import Matrix, Vector
 
 FAST = "FAST" in os.environ
 E = 5.045  # inside of the walls: they stand at 5.05
@@ -71,7 +71,8 @@ def real_office():
     name("    plant((-1.6, 0, -1.65), 0.95)", '    with group(name="plant_manager__original"):\n        plant((-1.6, 0, -1.65), 0.95)')
     for slot, line in (("corner", "plant((-4.25, 0, -4.25), 1.25)"), ("door", "plant((2.05, 0, -4.3), 0.9)"), ("front", "plant((4.4, 0, 4.4), 1.0)")):
         name(line, f'with group(name="plant_{slot}__original"):\n    {line}')
-    exec(compile(text, str(path), "exec"), {"__name__": "office", "__file__": str(path)})
+    # Run the repository-owned geometry script with its export step removed.
+    exec(compile(text, str(path), "exec"), {"__name__": "office", "__file__": str(path)})  # noqa: S102
 
 
 def alternatives(wanted):
@@ -187,7 +188,7 @@ def fill_covered(part):
     while todo.any() and not todo.all():
         known = np.pad(~todo, 1).astype(np.float32)
         light = np.pad(np.where(todo, 0, part), 1)
-        near = lambda a: a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:]  # noqa: E731
+        near = lambda a: a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:]
         ready = todo & (near(known) > 0)
         part[ready] = (near(light) / np.maximum(near(known), 1))[ready]
         todo &= ~ready

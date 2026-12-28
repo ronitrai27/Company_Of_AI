@@ -23,7 +23,6 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import Field
-
 from test_db_isolation import one, session, urls  # noqa: F401 - urls is a fixture
 
 
