@@ -10,5 +10,14 @@ export const BACKGROUNDS = [
   { id: "aurora", name: "Aurora" },
 ] as const;
 
-export const backgroundImage = (i: number) =>
-  i ? `url(/backgrounds/${BACKGROUNDS[i].id}.webp)` : undefined;
+export function backgroundUrl(i: number) {
+  const background = BACKGROUNDS[i];
+  return background && background.id !== "white"
+    ? `/backgrounds/${background.id}.webp`
+    : undefined;
+}
+
+export function backgroundImage(i: number) {
+  const url = backgroundUrl(i);
+  return url ? `url(${url})` : undefined;
+}

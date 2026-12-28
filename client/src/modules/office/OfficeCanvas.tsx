@@ -6,8 +6,9 @@
 // - fixed isometric camera: 2 angles + a little zoom, no free orbit
 // - labels are HTML overlays, not 3D text
 import { ContactShadows, useGLTF } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, type RootState, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { NeutralToneMapping } from "three";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
@@ -26,6 +27,7 @@ import { OfficeModel } from "./OfficeModel";
 import { PlanDialog } from "./PlanDialog";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
+import { saveRoomPicture } from "./saveRoomPicture";
 import ViewControls from "./ViewControls";
 import { ROOMS, type RoomId } from "./view";
 
@@ -94,6 +96,7 @@ export default function OfficeCanvas({
 }: {
   onReady: (ready: boolean) => void;
 }) {
+  const getScene = useRef<RootState["get"] | null>(null);
   const [angle, setAngle] = useState(0);
   const [room, setRoom] = useState<RoomId>("office");
   const [side, setSide] = useState<"left" | "right">("left");
@@ -179,6 +182,16 @@ export default function OfficeCanvas({
   const changeBackground = (i: number) =>
     useLook.getState().setBackground(BACKGROUNDS[i].id);
 
+  const savePicture = async () => {
+    const state = getScene.current?.();
+    if (!state) return;
+    try {
+      await saveRoomPicture(state, background, room);
+    } catch {
+      toast.error("Couldn't save the room picture. Try again.");
+    }
+  };
+
   useEffect(() => {
     loadLook();
     const q = new URLSearchParams(window.location.search);
@@ -216,8 +229,9 @@ export default function OfficeCanvas({
           antialias: true,
           powerPreference: "high-performance",
         }}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, get }) => {
           gl.toneMapping = NeutralToneMapping;
+          getScene.current = get;
         }}
         onPointerMissed={() => setSelected(null)}
       >
@@ -289,6 +303,7 @@ export default function OfficeCanvas({
         onHand={setHand}
         background={background}
         onBackground={changeBackground}
+        onSavePicture={savePicture}
         decor={decor !== null}
         onDecor={toggleDecor}
       />
