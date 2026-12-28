@@ -2,12 +2,12 @@
 // Saved for the company in the database, so it is the same after a restart and in another browser.
 import { toast } from "sonner";
 import { create } from "zustand";
-import { BACKGROUNDS } from "./backgrounds";
+import { type BackgroundId, isBackground } from "./backgrounds";
 import type { SlotId } from "./decor";
 
 type Look = {
   placed: Partial<Record<SlotId, string | null>>;
-  background: (typeof BACKGROUNDS)[number]["id"];
+  background: BackgroundId;
 };
 
 const DEFAULT: Look = { placed: {}, background: "white" };
@@ -53,8 +53,7 @@ function fromBrowser(): Look | null {
   if (!decor && !background) return null;
   return {
     placed: decor ? (JSON.parse(decor).state?.placed ?? {}) : {},
-    background:
-      BACKGROUNDS.find((b) => b.id === background)?.id ?? DEFAULT.background,
+    background: isBackground(background) ? background : DEFAULT.background,
   };
 }
 

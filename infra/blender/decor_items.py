@@ -29,6 +29,7 @@ for name, color, rough in [
     ("monstera", "#3f7d47", 0.6), ("monstera_light", "#5f9a58", 0.6), ("snake", "#3f6e4c", 0.6), ("snake_edge", "#c3c274", 0.6),
     ("bark", "#7d6350", 0.9), ("safe", "#43587f", 0.4), ("safe_door", "#50689a", 0.4), ("charcoal", "#42454d", 0.6), ("gold", "#dcae55", 0.35),
     ("rug_cream", "#cdbfab", 1.0), ("rug_line", "#c08d72", 1.0), ("rug_blue", "#8c9fbe", 1.0),
+    ("water", "#a8dcea", 0.5), ("water_deep", "#74b9d4", 0.5), ("fish", "#f28a3c", 0.5), ("coffee", "#5a3a28", 0.4),
 ]:
     lib.flat(name, screen(color), rough)
 
@@ -287,6 +288,98 @@ def sculpture():
 
     ring(0.215, 0.07, "terracotta", (-0.03, 0.895, 0), (0, math.pi / 4 + 0.1, 0.1))
     ring(0.17, 0.052, "sand", (0.06, 1.19, 0.05), (0, -math.pi / 4 + 0.35, -0.2))
+
+
+def cactus():
+    """A tall ribbed cactus with two arms and a small flower, in a terracotta pot."""
+    profile = [(0.16, 0), (0.2, 0.03), (0.245, 0.36), (0.265, 0.37), (0.265, 0.43), (0.22, 0.43), (0.215, 0.39)]
+    loft([[(r * math.sin(TAU * k / 32), y, r * math.cos(TAU * k / 32)) for k in range(32)] for r, y in profile], "terracotta")
+    cyl(0.215, 0.215, 0.02, (0, 0.39, 0), mat="sand", segs=24)
+
+    def stem(points, r):
+        pts = [Vector(p) for p in points]
+        rings, side = [], None
+        n = len(pts)
+        tip = (pts[-1] - pts[-2]).normalized()
+        extra = [(pts[-1] + tip * r * math.sin(a), math.cos(a)) for a in (0.45, 0.85, 1.2, 1.45)]
+        for i, (p, k) in enumerate([(p, 1.0) for p in pts] + extra):
+            j = min(i, n - 1)
+            ahead = (pts[min(j + 1, n - 1)] - pts[max(j - 1, 0)]).normalized()
+            side = ahead.orthogonal() if side is None else side - ahead * side.dot(ahead)
+            side.normalize()
+            up = ahead.cross(side)
+            rings.append([p + (side * math.cos(a) + up * math.sin(a)) * r * k * (1 + 0.1 * math.cos(9 * a))
+                          for a in (TAU * q / 36 for q in range(36))])
+        loft(rings, "monstera_light")
+
+    stem([(0, 0.38, 0), (0, 0.6, 0), (0, 0.9, 0), (0, 1.22, 0)], 0.105)
+    stem([(0.06, 0.66, 0), (0.17, 0.67, 0), (0.225, 0.73, 0), (0.235, 0.84, 0), (0.235, 0.98, 0)], 0.062)
+    stem([(-0.06, 0.8, 0), (-0.15, 0.81, 0), (-0.2, 0.87, 0), (-0.21, 0.96, 0), (-0.21, 1.06, 0)], 0.055)
+    for k in range(7):
+        a = TAU * k / 7
+        sphere(0.03, (math.sin(a) * 0.033, 1.33, math.cos(a) * 0.033), (0, a, 0), mat="rose", segs=10, rings=6, scale=(0.8, 0.55, 1.4))
+    sphere(0.022, (0, 1.345, 0), mat="mustard", segs=10, rings=6)
+
+
+def bonsai():
+    """A bonsai with three flat clouds of leaves, on a low oak stand."""
+    box((0.58, 0.05, 0.42), (0, 0.44, 0), mat="wood", r=0.015)
+    for x in (-0.24, 0.24):
+        for z in (-0.16, 0.16):
+            box((0.045, 0.42, 0.045), (x, 0.21, z), mat="wood", r=0.008)
+    box((0.46, 0.12, 0.3), (0, 0.535, 0), mat="sky_deep", r=0.035)
+    box((0.41, 0.02, 0.25), (0, 0.595, 0), mat="bark", r=0.005)
+    trunk = [(-0.06, 0.59, 0), (-0.1, 0.72, 0.01), (0.04, 0.83, 0.02), (0.09, 0.96, 0), (-0.01, 1.09, 0), (0.02, 1.2, 0)]
+    tube(trunk, lambda t: 0.052 - 0.036 * t, "bark")
+    tube(bend((-0.04, 0.79, 0.01), (-0.16, 0.84, 0.03), (-0.24, 0.88, 0.02), 6), 0.015, "bark")
+    tube(bend((0.08, 0.94, 0), (0.18, 0.98, -0.02), (0.24, 1.02, 0), 6), 0.013, "bark")
+    rng = random.Random(7)
+    for (x, y, z), r in (((-0.25, 0.91, 0.02), 0.17), ((0.25, 1.05, 0), 0.155), ((0.01, 1.25, 0), 0.2)):
+        for i in range(34):
+            a, d = rng.uniform(0, TAU), math.sqrt(rng.random()) * r
+            lift = (1 - (d / r) ** 2) * 0.055
+            sphere(rng.uniform(0.045, 0.062), (x + math.cos(a) * d, y + lift * rng.random() + 0.01, z + math.sin(a) * d * 0.8),
+                   mat=("olive_dark", "monstera", "monstera_light")[i % 3], segs=7, rings=5, scale=(1, 0.62, 1))
+
+
+def fiddle_fig():
+    """A fiddle-leaf fig: big leaves up a thin trunk, in a soft pink pot."""
+    profile = [(0.17, 0), (0.21, 0.02), (0.255, 0.4), (0.24, 0.43), (0.22, 0.43), (0.215, 0.39)]
+    loft([[(r * math.sin(TAU * k / 32), y, r * math.cos(TAU * k / 32)) for k in range(32)] for r, y in profile], "peach")
+    cyl(0.215, 0.215, 0.02, (0, 0.39, 0), mat="bark", segs=24)
+    tube(bend((0, 0.38, 0), (0.05, 0.85, 0.02), (0.01, 1.32, 0), 10), lambda t: 0.026 - 0.012 * t, "bark")
+    for i in range(17):
+        t = i / 16
+        a = i * 2.4
+        y = 0.66 + 0.72 * t
+        x = 0.05 * 2 * t * (1 - t) * 2
+        size = 0.34 - 0.08 * t
+        with group((x, y, 0), (0, a, 0)):
+            tube([(0, 0, 0), (0, 0.035, 0.07)], 0.007, "monstera", segs=5)
+            leaf(size, size * 0.74, "monstera" if i % 3 else "monstera_light", (0, 0.035, 0.065), 68 - 48 * t, 0.22, fold=0.16)
+
+
+# ---------- statues ----------
+def balanced_stones():
+    """Smooth stones balanced on each other, on a round plinth."""
+    cyl(0.25, 0.27, 0.5, (0, 0.25, 0), mat="boucle", segs=40, bevel=0.015)
+    cyl(0.29, 0.29, 0.04, (0, 0.52, 0), mat="wood", segs=40, bevel=0.012)
+    y = 0.54
+    for r, h, dx, tilt, mat in ((0.21, 0.19, 0.0, 0.03, "charcoal"), (0.165, 0.17, 0.025, -0.09, "sage_fabric"),
+                                (0.14, 0.14, -0.02, 0.1, "terracotta_soft"), (0.095, 0.13, 0.015, -0.07, "sand"),
+                                (0.055, 0.09, 0.0, 0.05, "gold")):
+        sphere(1, (dx, y + h / 2, 0), (0, 0, tilt), mat=mat, segs=28, rings=18, scale=(r, h / 2, r * 0.85))
+        y += h - 0.012
+
+
+def moon():
+    """A golden crescent moon that holds a small lilac planet, on a dark plinth."""
+    cyl(0.2, 0.23, 0.52, (0, 0.26, 0), mat="charcoal", segs=40, bevel=0.015)
+    cyl(0.25, 0.25, 0.035, (0, 0.537, 0), mat="gold", segs=40, bevel=0.01)
+    with group((0, 0.93, 0), (0, math.pi / 4, 0)):
+        pts = [(math.cos(a) * 0.32, math.sin(a) * 0.32, 0) for a in (math.radians(135 + 270 * i / 48) for i in range(49))]
+        tube(pts, lambda t: 0.006 + 0.078 * math.sin(math.pi * t) ** 0.8, "gold", segs=20)
+        sphere(0.105, (0.01, -0.13, 0), mat="lilac_soft", segs=28, rings=18)
 
 
 # ---------- paintings: middle at (0, 0), facing +z ----------
@@ -587,7 +680,143 @@ def pebble_table():
 
 
 # item name -> how to build it. "original" is what the office has today; it comes from build_office.py itself.
-PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture}
+# ---------- drinks corner: front is +z ----------
+def mug(pos, mat):
+    cyl(0.045, 0.04, 0.095, (pos[0], pos[1] + 0.048, pos[2]), mat=mat, segs=16, bevel=0.006)
+    cyl(0.035, 0.035, 0.004, (pos[0], pos[1] + 0.096, pos[2]), mat="coffee", segs=16)
+    tube(bend((pos[0] + 0.04, pos[1] + 0.075, pos[2]), (pos[0] + 0.095, pos[1] + 0.05, pos[2]), (pos[0] + 0.038, pos[1] + 0.025, pos[2]), 6), 0.008, mat, segs=6)
+
+
+def coffee_machine():
+    """An espresso machine with a bean hopper on a small oak cabinet, with two mugs."""
+    box((0.66, 0.72, 0.56), (0, 0.4, 0), mat="wood", r=0.02)
+    box((0.7, 0.045, 0.6), (0, 0.782, 0), mat="boucle", r=0.012)
+    for x in (-0.16, 0.16):
+        box((0.29, 0.6, 0.02), (x, 0.4, 0.285), mat="wood", r=0.008)
+        box((0.02, 0.14, 0.03), (x * 0.25, 0.48, 0.305), mat="gold", r=0.006)
+    y = 0.805
+    box((0.4, 0.42, 0.22), (-0.08, y + 0.21, -0.14), mat="charcoal", r=0.04)  # back
+    box((0.4, 0.14, 0.4), (-0.08, y + 0.36, -0.05), mat="terracotta", r=0.04)  # head
+    box((0.4, 0.045, 0.4), (-0.08, y + 0.022, -0.05), mat="charcoal", r=0.012)  # drip tray
+    box((0.3, 0.008, 0.2), (-0.08, y + 0.048, 0.03), mat="metal", r=0.002)
+    cyl(0.06, 0.055, 0.05, (-0.08, y + 0.265, 0.03), mat="metal", segs=20, bevel=0.006)
+    box((0.035, 0.028, 0.17), (-0.08, y + 0.25, 0.13), mat="charcoal", r=0.01)  # handle
+    mug((-0.08, y + 0.052, 0.035), "boucle")
+    for x, m in ((-0.2, "boucle"), (-0.13, "gold"), (0.04, "boucle")):
+        cyl(0.022, 0.022, 0.02, (x, y + 0.365, 0.155), (math.pi / 2, 0, 0), mat=m, segs=14)
+    cyl(0.105, 0.075, 0.13, (-0.08, y + 0.495, -0.08), mat="bark", segs=24, bevel=0.01)  # beans
+    cyl(0.112, 0.112, 0.022, (-0.08, y + 0.57, -0.08), mat="charcoal", segs=24, bevel=0.006)
+    mug((0.23, y, 0.08), "sky")
+    mug((0.2, y, -0.12), "mustard")
+
+
+# ---------- shelf spot: 0.55 deep (x) and 2.2 long (z), front is +x ----------
+def aquarium():
+    """A long fish tank on an oak stand. The app adds the glass in front (DecorModel.tsx)."""
+    box((0.55, 0.64, 2.1), (0, 0.36, 0), mat="wood", r=0.02)
+    for z in (-0.69, 0, 0.69):
+        box((0.02, 0.52, 0.65), (0.278, 0.36, z), mat="wood", r=0.008)
+        box((0.025, 0.03, 0.14), (0.295, 0.53, z), mat="gold", r=0.008)
+    box((0.53, 0.07, 2.04), (0, 0.715, 0), mat="charcoal", r=0.012)
+    for x in (-0.24, 0.24):
+        box((0.05, 0.06, 2.04), (x, 1.53, 0), mat="charcoal", r=0.012)
+    for z in (-0.995, 0.995):
+        box((0.53, 0.06, 0.05), (0, 1.53, z), mat="charcoal", r=0.012)
+    box((0.04, 0.76, 1.98), (-0.23, 1.13, 0), mat="water", r=0.004)  # back of the tank
+    box((0.01, 0.34, 1.98), (-0.206, 0.92, 0), mat="water_deep", r=0.002)
+    for x in (-0.23, 0.23):
+        for z in (-0.99, 0.99):
+            box((0.035, 0.76, 0.035), (x, 1.13, z), mat="charcoal", r=0.006)
+    box((0.46, 0.08, 1.94), (0, 0.785, 0), mat="sand", r=0.02)
+    for x, z, r, m in ((0.05, -0.72, 0.13, "charcoal"), (0.11, -0.55, 0.08, "boucle_shade"), (-0.04, 0.6, 0.15, "charcoal"), (0.1, 0.77, 0.07, "boucle_shade")):
+        sphere(1, (x, 0.82 + r * 0.4, z), mat=m, segs=16, rings=10, scale=(r, r * 0.7, r))
+    rng = random.Random(5)
+    for z0, n, h, m in ((-0.85, 6, 0.55, "monstera_light"), (-0.3, 4, 0.3, "olive"), (0.38, 5, 0.42, "monstera"), (0.85, 6, 0.5, "monstera_light")):
+        for _ in range(n):
+            z, x, tall = z0 + rng.uniform(-0.09, 0.09), rng.uniform(-0.15, 0.05), h * rng.uniform(0.6, 1.0)
+            tube(bend((x, 0.82, z), (x, 0.82 + tall * 0.5, z + rng.uniform(-0.12, 0.12)), (x, 0.82 + tall, z + rng.uniform(-0.05, 0.05)), 7),
+                 lambda t: 0.018 * (1 - t) + 0.004, m, segs=6)
+    for i in range(5):  # coral
+        a = -0.9 + i * 0.45
+        tube(bend((0.06, 0.82, 0.12), (0.06, 0.93, 0.12 + a * 0.05), (0.06 + 0.02 * i, 0.98 - abs(a) * 0.05, 0.12 + a * 0.13), 5), 0.015, "rose", segs=6)
+    for x, y, z, k, m, way in ((0.08, 1.28, -0.55, 1.2, "fish", 1), (0.0, 1.12, -0.15, 0.9, "mustard", 1), (0.1, 1.36, 0.25, 1.0, "fish", -1),
+                              (-0.05, 1.19, 0.62, 1.25, "lilac_soft", -1), (0.06, 1.02, 0.38, 0.75, "fish", 1), (-0.08, 1.38, -0.2, 0.7, "mustard", 1)):
+        with group((x, y, z), (0, 0 if way > 0 else math.pi, 0), k):
+            sphere(1, mat=m, segs=18, rings=12, scale=(0.035, 0.055, 0.095))
+            slab_tail = [(0, -0.075), (0.055, -0.15), (-0.055, -0.15)]
+            bm = bmesh.new()
+            face = bm.faces.new([bm.verts.new((0, a, b)) for a, b in slab_tail])
+            up = bmesh.ops.extrude_face_region(bm, geom=[face])
+            bmesh.ops.translate(bm, verts=[v for v in up["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0.008, 0, 0))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            _obj(bm, m, (-0.004, 0, 0), (0, 0, 0), 1.0)
+            for side in (-1, 1):
+                sphere(0.012, (side * 0.03, 0.012, 0.055), mat="charcoal", segs=8, rings=6)
+    for y, z, r in ((1.2, 0.83, 0.016), (1.29, 0.86, 0.022), (1.4, 0.82, 0.028)):
+        sphere(r, (0.05, y, z), mat="boucle", segs=10, rings=8)
+
+
+def trophy(pos, mat="gold", k=1.0):
+    with group(pos, scale=k):
+        box((0.17, 0.06, 0.17), (0, 0.03, 0), mat="bark", r=0.008)
+        profile = [(0.05, 0.06), (0.02, 0.09), (0.018, 0.15), (0.05, 0.18), (0.095, 0.25), (0.108, 0.34), (0.094, 0.34), (0.06, 0.24)]
+        loft([[(r * math.sin(TAU * q / 24), y, r * math.cos(TAU * q / 24)) for q in range(24)] for r, y in profile], mat)
+        for side in (-1, 1):
+            tube(bend((0, 0.32, side * 0.1), (0, 0.29, side * 0.2), (0, 0.22, side * 0.065), 8), 0.011, mat, segs=8)
+
+
+def star(pos, r, mat="gold"):
+    pts = []
+    for k in range(10):
+        a = math.pi / 2 + TAU * k / 10
+        d = r if k % 2 == 0 else r * 0.45
+        pts.append((math.cos(a) * d, math.sin(a) * d))
+    with group(pos, (0, math.pi / 2, 0)):
+        shape(pts, mat, z=-0.015, thick=0.03)
+
+
+def trophy_shelf():
+    """A white shelf with tall spaces for cups, a star, a medal, a small statue and framed awards."""
+    for y in (0.06, 0.74, 1.45):
+        box((0.55, 0.05, 2.2), (0, y, 0), mat="white", r=0.012)
+    for z in (-1.07, 1.07):
+        box((0.55, 1.49, 0.05), (0, 0.745, z), mat="white", r=0.012)
+    box((0.03, 1.49, 2.2), (-0.26, 0.745, 0), mat="sage_deep")
+    # top: the big cup between two smaller ones
+    trophy((0.02, 1.475, 0), "gold", 1.55)
+    trophy((0.02, 1.475, -0.64), "metal", 1.15)
+    trophy((0.02, 1.475, 0.64), "terracotta", 1.15)
+    # middle: a statue that holds up a star, a big star award, a cup
+    x = 0.13
+    with group((x, 0.765, -0.66), scale=1.35):
+        box((0.2, 0.07, 0.2), (0, 0.035, 0), mat="charcoal", r=0.01)
+        loft([[(r * math.sin(TAU * q / 20), y, r * math.cos(TAU * q / 20)) for q in range(20)]
+              for r, y in ((0.07, 0.07), (0.045, 0.155), (0.032, 0.225))], "gold")
+        sphere(0.042, (0, 0.265, 0), mat="gold", segs=16, rings=10)
+        for side in (-1, 1):
+            tube([(0, 0.205, side * 0.03), (0, 0.285, side * 0.085), (0, 0.345, side * 0.03)], 0.012, "gold", segs=8)
+        star((0, 0.355, 0), 0.05)
+    box((0.18, 0.07, 0.24), (x, 0.8, 0), mat="bark", r=0.01)
+    box((0.035, 0.09, 0.035), (x, 0.875, 0), mat="gold", r=0.006)
+    star((x, 1.08, 0), 0.19)
+    trophy((x, 0.765, 0.66), "gold", 1.35)
+    # bottom: framed awards around a medal
+    for z, m in ((-0.64, "sky_deep"), (0.64, "plum")):
+        with group((0.1, 0.34, z), (0, 0, 0.14)):
+            box((0.03, 0.46, 0.38), mat="wood", r=0.008)
+            box((0.008, 0.39, 0.31), (0.018, 0, 0), mat="boucle", r=0.002)
+            cyl(0.075, 0.075, 0.01, (0.026, 0.03, 0), (0, 0, math.pi / 2), mat=m, segs=20)
+    box((0.14, 0.05, 0.22), (0.13, 0.11, 0), mat="bark", r=0.008)
+    for side in (-1, 1):
+        tube([(0.13, 0.13, side * 0.09), (0.13, 0.55, side * 0.06), (0.13, 0.45, 0)], 0.012, "terracotta", segs=6)
+    cyl(0.13, 0.13, 0.03, (0.14, 0.35, 0), (0, 0, math.pi / 2), mat="gold", segs=28, bevel=0.006)
+    star((0.16, 0.35, 0), 0.075, "mustard")
+
+
+PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture,
+          "cactus": cactus, "bonsai": bonsai, "fig": fiddle_fig, "stones": balanced_stones, "moon": moon}
 PAINTINGS = {"arches": art_arches, "dunes": art_dunes, "botanical": art_botanical, "waves": art_waves}
 VAULTS = {"oak": oak_cabinet, "safe": safe, "lockers": color_lockers}
 LOUNGES = {"curved": curved_sofa, "corner": corner_sofa, "pebble": pebble_table}
+SHELVES = {"aquarium": aquarium, "trophies": trophy_shelf}
+DRINKS = {"coffee": coffee_machine}

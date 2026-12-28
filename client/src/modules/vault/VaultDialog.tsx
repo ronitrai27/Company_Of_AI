@@ -1,5 +1,12 @@
 // The Vault, opened in the middle of the office: its files, and one of them to read or edit.
-import { ArrowLeft, ChevronRight, FileText, Pencil, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Pencil,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import {
   type ReactNode,
@@ -23,6 +30,20 @@ const button =
   "h-10 cursor-pointer rounded-xl px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-50";
 const dark = `${button} bg-neutral-900 text-white enabled:hover:bg-neutral-700`;
 const light = `${button} border border-neutral-300 bg-white text-neutral-900 enabled:hover:bg-neutral-100`;
+
+function downloadFile(file: VaultFile) {
+  const blob = new Blob([file.content], {
+    type: "text/markdown;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 export function VaultDialog({
   start,
@@ -148,7 +169,7 @@ export function VaultDialog({
           </div>
         ) : file ? (
           <>
-            <div className="flex items-center gap-3 px-5 pt-4 pb-3">
+            <div className="flex flex-wrap items-center gap-3 px-5 pt-4 pb-3">
               <button
                 type="button"
                 aria-label="Back to all files"
@@ -163,14 +184,24 @@ export function VaultDialog({
                 <Updated at={file.updatedAt} />
               </div>
               {draft === null ? (
-                <button
-                  type="button"
-                  onClick={() => setDraft(file.content)}
-                  className={`${dark} flex items-center gap-2`}
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                  Edit
-                </button>
+                <div className="ml-auto flex w-full justify-end gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => downloadFile(file)}
+                    className={`${light} flex items-center gap-2`}
+                  >
+                    <Download className="size-3.5" aria-hidden="true" />
+                    Download
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraft(file.content)}
+                    className={`${dark} flex items-center gap-2`}
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                    Edit
+                  </button>
+                </div>
               ) : (
                 <>
                   <button

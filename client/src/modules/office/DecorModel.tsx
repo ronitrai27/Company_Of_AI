@@ -112,6 +112,7 @@ export function DecorModel({
             material={parts.item.material}
           />
           {slot.id === "vault" && <VaultDoors item={item} parts={parts} />}
+          {item === "aquarium" && <TankGlass at={slot.at} />}
         </group>
       </group>
     </group>
@@ -119,6 +120,20 @@ export function DecorModel({
 }
 
 const isShadow = (name: string) => name.startsWith("shadow");
+
+/** A baked picture cannot be seen through, so the aquarium's glass is added here. Sizes: decor_items.py. */
+const TankGlass = ({ at: [x, y, z] }: { at: Slot["at"] }) => (
+  <mesh position={[x, y + 1.13, z]} renderOrder={2} raycast={() => null}>
+    <boxGeometry args={[0.47, 0.76, 1.98]} />
+    <meshBasicMaterial
+      color="#cfeaf6"
+      transparent
+      opacity={0.14}
+      depthWrite={false}
+      toneMapped={false}
+    />
+  </mesh>
+);
 
 /**
  * The file has the thing itself ("item") and its shadow on the floor and walls ("shadow", "shadow_left").

@@ -1,4 +1,4 @@
-"""Bakes the things a user can change in the office (plants, paintings, vault, lounge), and the room without them.
+"""Bakes the things a user can change in the office (plants, paintings, vault, lounge, shelf, drinks), and the room without them.
 
 The room and today's items come from build_office.py itself, so there is one source for them. After a change
 there, run `base` here. How the other items look: decor_items.py. The list the app shows: client/src/modules/office/decor.ts.
@@ -47,6 +47,8 @@ SLOTS = {
     "painting_manager": ((6.7, 1.9, -5.02), 0, 1.0, items.PAINTINGS, [("back", (5.7, 1.1), (7.7, 2.6))]),
     "painting_lounge": ((-5.02, 1.95, 3.85), math.pi / 2, 1.0, items.PAINTINGS, [("left", (2.9, 1.1), (4.9, 2.7))]),
     "vault": ((4.6, 0, -4.62), 0, 1.0, items.VAULTS, [("floor", (3.2, -E), (5.15, -3.4)), ("back", (3.2, 0), (5.15, 2.4))]),
+    "shelf": ((-4.55, 0, -1.6), 0, 1.0, items.SHELVES, [("floor", (-E, -3.2), (-3.4, 0.0)), ("left", (-3.2, 0), (0.0, 2.4))]),
+    "drink": ((4.5, 0, 0.6), 0, 1.0, items.DRINKS, [("floor", (3.7, -0.2), (5.15, 1.45))]),
     "lounge": ((-2.55, 0, 1.9), 0, 1.0, items.LOUNGES, [("floor", (-E, -1.0), (-0.2, 4.4)), ("left", (-1.0, 0), (4.4, 1.9))]),
 }
 EDGES = {("floor", 0, -E), ("floor", 1, -E), ("floor", 0, 5.15), ("floor", 1, 5.15), ("floor", 0, 5.25),
@@ -67,6 +69,8 @@ def real_office():
 
     name("with group((-2.55, 0, 1.9)):", 'with group((-2.55, 0, 1.9), name="lounge__original"):')
     name('name="obj_vault"', 'name="vault__original"')
+    name("with group((-4.55, 0, -1.6)):", 'with group((-4.55, 0, -1.6), name="shelf__original"):')
+    name("with group((4.5, 0, 0.6)):", 'with group((4.5, 0, 0.6), name="drink__original"):')
     name("with group((-0.6, 1.9, -FLOOR / 2 + WALL_T / 2 + 0.03 - CZ)):", 'with group((-0.6, 1.9, -FLOOR / 2 + WALL_T / 2 + 0.03 - CZ), name="painting_manager__original"):')
     name("    plant((-1.6, 0, -1.65), 0.95)", '    with group(name="plant_manager__original"):\n        plant((-1.6, 0, -1.65), 0.95)')
     for slot, line in (("corner", "plant((-4.25, 0, -4.25), 1.25)"), ("door", "plant((2.05, 0, -4.3), 0.9)"), ("front", "plant((4.4, 0, 4.4), 1.0)")):
@@ -294,7 +298,7 @@ def bake_items(wanted):
             shadow.hide_render = False
             img = shadow_image(slot, light_on(shadow, size, samples), empty)
             shadow.hide_render = True
-            quality(1024 if slot == "lounge" else 512, 72)
+            quality(1024 if slot in ("lounge", "shelf") else 512, 72)
             things = bake_with_doors(name)
             m = baked_material("shadow", img, see_through=True)
             parts = []

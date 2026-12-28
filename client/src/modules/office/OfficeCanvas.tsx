@@ -16,7 +16,11 @@ import { useFullView } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
 import { Agent } from "./Agent";
 import type { AgentId, AgentLook } from "./agents";
-import { BACKGROUNDS, backgroundImage } from "./backgrounds";
+import {
+  type BackgroundId,
+  backgroundImage,
+  backgroundUrl,
+} from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
 import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
@@ -28,6 +32,7 @@ import { PlanDialog } from "./PlanDialog";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
 import { saveRoomPicture } from "./saveRoomPicture";
+import { useUpload } from "./upload";
 import ViewControls from "./ViewControls";
 import { ROOMS, type RoomId } from "./view";
 
@@ -103,8 +108,8 @@ export default function OfficeCanvas({
   const [zoomTo, setZoomTo] = useState<ZoomTo>({ n: 0, to: "in" });
   const { full, setFull } = useFullView();
   const [hand, setHand] = useState(false); // dragging moves the room, and clicks do nothing
-  const backgroundId = useLook((s) => s.background);
-  const background = BACKGROUNDS.findIndex((b) => b.id === backgroundId);
+  const background = useLook((s) => s.background);
+  const uploaded = useUpload((s) => s.url);
   const [selected, setSelected] = useState<string | null>(null);
   const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
@@ -179,14 +184,14 @@ export default function OfficeCanvas({
     openSheet(id);
     setCalled({ id, n: ++calls.current });
   };
-  const changeBackground = (i: number) =>
-    useLook.getState().setBackground(BACKGROUNDS[i].id);
+  const changeBackground = (id: BackgroundId) =>
+    useLook.getState().setBackground(id);
 
   const savePicture = async () => {
     const state = getScene.current?.();
     if (!state) return;
     try {
-      await saveRoomPicture(state, background, room);
+      await saveRoomPicture(state, backgroundUrl(background, uploaded), room);
     } catch {
       toast.error("Couldn't save the room picture. Try again.");
     }
@@ -194,6 +199,7 @@ export default function OfficeCanvas({
 
   useEffect(() => {
     loadLook();
+    useUpload.getState().load();
     const q = new URLSearchParams(window.location.search);
     setShowStats(q.has("stats"));
     setBlockout(q.has("blockout"));
@@ -217,7 +223,7 @@ export default function OfficeCanvas({
   return (
     <div
       className="relative h-full w-full bg-white bg-cover bg-center"
-      style={{ backgroundImage: backgroundImage(background) }}
+      style={{ backgroundImage: backgroundImage(background, uploaded) }}
     >
       <Canvas
         orthographic

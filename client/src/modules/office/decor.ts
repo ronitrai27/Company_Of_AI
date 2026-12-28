@@ -1,13 +1,15 @@
 // The things in the office that the user can change, what they can become, and what stands there now.
 // Models: public/models/decor/<slot>/<item>.glb, pictures: public/decor/<kind>_<item>.webp,
 // both made by infra/blender/build_decor.py.
-type Kind = "plant" | "painting" | "vault" | "lounge";
+type Kind = "plant" | "painting" | "vault" | "lounge" | "shelf" | "drink";
 type Point = [number, number, number];
 
 export type DecorItem = { id: string; name: string };
 
 export type SlotId =
   | "lounge"
+  | "shelf"
+  | "drink"
   | "vault"
   | "plant_corner"
   | "plant_door"
@@ -40,6 +42,11 @@ export const ITEMS: Record<Kind, DecorItem[]> = {
     { id: "monstera", name: "Monstera" },
     { id: "olive", name: "Olive tree" },
     { id: "sculpture", name: "Linked rings" },
+    { id: "cactus", name: "Cactus" },
+    { id: "bonsai", name: "Bonsai" },
+    { id: "fig", name: "Fiddle-leaf fig" },
+    { id: "stones", name: "Balanced stones" },
+    { id: "moon", name: "Crescent moon" },
   ],
   painting: [
     { id: "original", name: "Triangle" },
@@ -60,6 +67,15 @@ export const ITEMS: Record<Kind, DecorItem[]> = {
     { id: "curved", name: "Curved sofa" },
     { id: "corner", name: "Corner sofa" },
   ],
+  shelf: [
+    { id: "aquarium", name: "Aquarium" },
+    { id: "trophies", name: "Trophy shelf" },
+    { id: "original", name: "Bookshelf" },
+  ],
+  drink: [
+    { id: "coffee", name: "Coffee machine" },
+    { id: "original", name: "Water cooler" },
+  ],
 };
 
 /** In the order in which the Next button walks through them. */
@@ -71,6 +87,22 @@ export const SLOTS: Slot[] = [
     at: [-2.55, 0, 1.9],
     label: [-2.55, 2.3, 1.9],
     start: "original",
+  },
+  {
+    id: "shelf",
+    kind: "shelf",
+    name: "Shelf spot",
+    at: [-4.55, 0, -1.6],
+    label: [-4.55, 2.35, -1.6],
+    start: "aquarium",
+  },
+  {
+    id: "drink",
+    kind: "drink",
+    name: "Drinks corner",
+    at: [4.5, 0, 0.6],
+    label: [4.5, 2.15, 0.6],
+    start: "coffee",
   },
   {
     id: "painting_lounge",

@@ -1,11 +1,10 @@
 import type { RootState } from "@react-three/fiber";
-import { backgroundUrl } from "./backgrounds";
 import type { RoomId } from "./view";
 
 /** Read one frame from the live scene and add the same centered cover image as the office view. */
 export async function saveRoomPicture(
   { gl, scene, camera }: Pick<RootState, "gl" | "scene" | "camera">,
-  background: number,
+  background: string | undefined,
   room: RoomId,
 ) {
   const source = gl.domElement;
@@ -23,10 +22,9 @@ export async function saveRoomPicture(
   context.drawImage(source, 0, 0);
 
   context.globalCompositeOperation = "destination-over";
-  const url = backgroundUrl(background);
-  if (url) {
+  if (background) {
     const image = new Image();
-    image.src = url;
+    image.src = background;
     await image.decode();
     const scale = Math.max(
       width / image.naturalWidth,

@@ -1,6 +1,6 @@
 """Paints the calm nature pictures that can be behind the office: client/public/backgrounds/<name>.webp
 
-Run: uv run --no-project --with numpy --with pillow python client/scripts/build-backgrounds.py [lavender|lake|dunes|aurora ...]
+Run: uv run --no-project --with numpy --with pillow python client/scripts/build-backgrounds.py [lavender|lake|dunes|aurora|sea-glass ...]
 
 Everything is math, no photos, so there is nothing to license. All pictures stay light and low in contrast:
 the room in front must stand out. `sky` and `sunrise` are older and not made here.
@@ -117,6 +117,20 @@ def aurora():
     return p
 
 
+def sea_glass():
+    """Layers of soft seafoam and blue with a warm patch of light."""
+    p = fade((0, "#D9EEE9"), (0.52, "#EAF5ED"), (1, "#F5F4E3"))
+    p = cover(p, "#FFF9E5", 0.64 * glow(0.69, 0.32, 0.28))
+    for i, (top, bottom) in enumerate([
+        ("#C8E4DA", "#EBF4E7"),
+        ("#BDDCD7", "#DFEEE5"),
+        ("#B3D6D3", "#D8ECE4"),
+    ]):
+        ridge = 0.51 + i * 0.17 + 0.11 * line(65 + i, 2, 0.56 + i * 0.14, 0.38)
+        p = hill(p, ridge, top, bottom, 0.3)
+    return p
+
+
 def save(name, picture):
     grain = np.random.default_rng(1).normal(0, 0.8, (H, W, 1))  # hides the steps in long soft gradients
     image = Image.fromarray(np.clip(picture + grain, 0, 255).round().astype("uint8"))
@@ -124,7 +138,7 @@ def save(name, picture):
     print(f"{name}: {(OUT / f'{name}.webp').stat().st_size // 1024} KB")
 
 
-PICTURES = {"lavender": lavender, "lake": lake, "dunes": dunes, "aurora": aurora}
+PICTURES = {"lavender": lavender, "lake": lake, "dunes": dunes, "aurora": aurora, "sea-glass": sea_glass}
 
 for name in sys.argv[1:] or PICTURES:
     save(name, PICTURES[name]())

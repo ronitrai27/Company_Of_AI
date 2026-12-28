@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 export function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
-  let list: { text: string; depth: number }[] = [];
+  let list: { text: string; depth: number; numberMarker?: string }[] = [];
   let lines: string[] = [];
 
   const flush = () => {
@@ -24,7 +24,13 @@ export function Markdown({ text }: { text: string }) {
               style={{ marginLeft: item.depth * 18 }}
               className="flex gap-2.5 leading-relaxed"
             >
-              <span className="mt-2.5 size-1 shrink-0 rounded-full bg-neutral-600" />
+              {item.numberMarker ? (
+                <span className="shrink-0 tabular-nums">
+                  {item.numberMarker}
+                </span>
+              ) : (
+                <span className="mt-2.5 size-1 shrink-0 rounded-full bg-neutral-600" />
+              )}
               <span className="min-w-0">{inline(item.text)}</span>
             </li>
           ))}
@@ -36,7 +42,7 @@ export function Markdown({ text }: { text: string }) {
 
   for (const line of text.split(/\r?\n/)) {
     const heading = line.match(/^(#{1,6})\s+(.*)/);
-    const item = line.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)/);
+    const item = line.match(/^(\s*)(?:[-*+]|(\d+[.)]))\s+(.*)/);
     if (heading) {
       flush();
       const big = heading[1].length === 1;
@@ -55,7 +61,8 @@ export function Markdown({ text }: { text: string }) {
       );
     } else if (item) {
       if (lines.length) flush();
-      list.push({ text: item[2], depth: Math.floor(item[1].length / 2) });
+      const [, indent, numberMarker, text] = item;
+      list.push({ text, depth: Math.floor(indent.length / 2), numberMarker });
     } else if (!line.trim()) flush();
     else if (list.length && /^\s/.test(line)) {
       const last = list[list.length - 1];

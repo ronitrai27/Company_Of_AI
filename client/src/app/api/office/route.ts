@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/modules/auth/server";
 import { asTenant } from "@/modules/db/tenant";
-import { BACKGROUNDS } from "@/modules/office/backgrounds";
+import { isBackground } from "@/modules/office/backgrounds";
 import { ITEMS, SLOTS } from "@/modules/office/decor";
 
 /** The tenant comes from the login session only, never from the request. */
@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
   if (!tenantId) return new Response("not logged in", { status: 401 });
 
   const { placed, background } = (await request.json().catch(() => null)) ?? {};
-  if (!isPlaced(placed) || !BACKGROUNDS.some((b) => b.id === background))
+  if (!isPlaced(placed) || !isBackground(background))
     return new Response("invalid office settings", { status: 400 });
 
   await asTenant(tenantId, (db) =>
