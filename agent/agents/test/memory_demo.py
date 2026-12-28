@@ -23,14 +23,13 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+import memory_world as w
 import psycopg
 from agent_memory import Ctx, LocalEmbedder, MemoryMiddleware, MemoryStore, OpenAIEmbedder, form, recalled
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, ModelRetryMiddleware
 from langchain_openai import ChatOpenAI
-
-import memory_world as w
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 

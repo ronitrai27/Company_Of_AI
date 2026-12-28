@@ -20,10 +20,25 @@ import bmesh
 import bpy
 
 sys.path.insert(0, str(Path(__file__).parent))
-from mathutils import Vector  # noqa: E402
-
-from office_lib import (  # noqa: E402
-    COLL, GROUP, PARTS, REPO, ROOT, WALL_H, WALL_T, _obj, box, cyl, finish, flat, group, laptop, log, office_chair, plant,
+from mathutils import Vector
+from office_lib import (
+    COLL,
+    GROUP,
+    PARTS,
+    REPO,
+    ROOT,
+    WALL_H,
+    WALL_T,
+    _obj,
+    box,
+    cyl,
+    finish,
+    flat,
+    group,
+    laptop,
+    log,
+    office_chair,
+    plant,
 )
 
 # room: 8 m wide (x), 6.4 m deep (z)

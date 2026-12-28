@@ -19,11 +19,25 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from office_lib import (  # noqa: E402
-    REPO, WALL_H, WALL_T, box, cyl, disc, finish, group, laptop, log, office_chair, plane, plant, sphere, _obj,
+import bmesh
+from decor_items import file_cabinet
+from office_lib import (
+    REPO,
+    WALL_H,
+    WALL_T,
+    _obj,
+    box,
+    cyl,
+    disc,
+    finish,
+    group,
+    laptop,
+    log,
+    office_chair,
+    plane,
+    plant,
+    sphere,
 )
-import bmesh  # noqa: E402
-from decor_items import file_cabinet  # noqa: E402
 
 FLOOR = 10.4
 H = FLOOR / 2

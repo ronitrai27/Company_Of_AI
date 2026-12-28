@@ -277,7 +277,7 @@ class TTS:
                     try:
                         await self._speak(gen, text, turn)
                         break
-                    except Exception as e:
+                    except Exception as e:  # noqa: BLE001 - A failed TTS attempt reconnects once.
                         print(f"  [tts] {type(e).__name__}: {e} -> reconnecting")
                         await self.connect(self.voice)
             if self.q.empty():
@@ -496,7 +496,7 @@ class VoiceLoop:
                     out["agent"] = a.choice
             self.costs.dec_in += d.usage.input_tokens if d.usage else 0
             return out
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Return decision failures as part of the probe result.
             return {"error": str(e)[:120], kind + "_ms": round((now() - t0) * 1000)}
 
     async def generate(self, turn: Turn, text: str, gate: Gate) -> None:
@@ -544,7 +544,7 @@ class VoiceLoop:
         t0 = now()
         try:
             text = await asyncio.wait_for(self.stt.transcript(), 8)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             print("  [stt] timeout")
             text = ""
         except Exception as e:
@@ -610,7 +610,7 @@ class VoiceLoop:
             meta.cancel()
             turn.cancelled_llm += 1
             raise
-        except Exception as e:                               # never leave a turn hanging
+        except Exception as e:  # noqa: BLE001 - Cancel the active generation and close the failed turn.
             gen.cancel()
             print(f"\n  [turn {turn.n}] failed: {type(e).__name__}: {str(e)[:150]}")
             await self.stt.close()

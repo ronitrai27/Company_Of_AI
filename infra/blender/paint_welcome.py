@@ -119,7 +119,11 @@ def ground(x):
 
 
 def plants(img):
-    spot = lambda: (lambda x: (x, ground(x) + rng.random() ** 0.8 * (H - 60 - ground(x))))(rng.uniform(-20, W + 20))
+    def spot():
+        x = rng.uniform(-20, W + 20)
+        level = ground(x)
+        return x, level + rng.random() ** 0.8 * (H - 60 - level)
+
     for _ in range(90):
         x, y = spot()
         near = 0.4 + (y - 380) / 480
@@ -141,7 +145,7 @@ def plants(img):
         near = 0.35 + (y - 380) / 480
         wash(img, x, y, 40 * near, 26 * near, colors[0], 0.3)
 
-        def petals(d):
+        def petals(d, x=x, y=y, near=near, colors=colors):
             for _ in range(int(rng.integers(8, 20))):
                 fx, fy, r = x + rng.normal(0, 40 * near), y + rng.normal(0, 24 * near), rng.uniform(5, 12) * near
                 d.line([(fx, fy), (fx + rng.uniform(-8, 8), fy + 46 * near)], fill=(24, 84, 56, 150), width=1)

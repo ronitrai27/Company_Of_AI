@@ -29,21 +29,20 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[3]
 load_dotenv(ROOT / ".env")
 
-from langchain.agents import create_agent  # noqa: E402
-from langchain.agents.middleware import (  # noqa: E402
+from langchain.agents import create_agent
+from langchain.agents.middleware import (
     AgentMiddleware,
     ModelCallLimitMiddleware,
     ToolCallLimitMiddleware,
 )
-from langchain_core.messages import AIMessage  # noqa: E402
-from langchain_core.rate_limiters import InMemoryRateLimiter  # noqa: E402
-from langchain_core.tools import tool  # noqa: E402
-from langchain_openai import ChatOpenAI  # noqa: E402
-from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
-from langgraph.errors import GraphInterrupt, GraphRecursionError  # noqa: E402
-from langgraph.types import Command, interrupt  # noqa: E402
-
-from sandbox import Box  # noqa: E402
+from langchain_core.messages import AIMessage
+from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphInterrupt, GraphRecursionError
+from langgraph.types import Command, interrupt
+from sandbox import Box
 
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
@@ -57,7 +56,7 @@ DAYTONA_VCPU_H, DAYTONA_GIB_H = 0.0504, 0.0162
 
 RISKY = re.compile(
     r"\b(submit|send|book|reserve|pay|apply|checkout|check out|place order|confirm|purchase|buy|"
-    r"post|sign up|register|subscribe)\b", re.I)
+    r"post|sign up|register|subscribe)\b", re.IGNORECASE)
 
 TASKS = {
     "a": ("Search the web for 'LangGraph interrupts human in the loop' using DuckDuckGo "
@@ -136,7 +135,7 @@ class Meter(AgentMiddleware):
         except GraphInterrupt:
             status = "interrupted"
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             status = f"exception {e!r}"[:200]
             raise
         finally:
@@ -227,9 +226,12 @@ def make_tools(box: Box, run_dir: Path, mode: str):
             return f"ERROR {info['error']} (re-run read_page; ids change)"
         if info["el"].get("type") == "password":
             return "REFUSED: never type passwords. Ask the human to log in via the live view."
-        if press_enter and info["el"].get("form_fields", 0) > 3:
-            if not approval("press Enter (may submit form)", info["el"].get("label", ""), info):
-                return "REJECTED by human: did not press Enter. Field was not filled."
+        if (
+            press_enter
+            and info["el"].get("form_fields", 0) > 3
+            and not approval("press Enter (may submit form)", info["el"].get("label", ""), info)
+        ):
+            return "REJECTED by human: did not press Enter. Field was not filled."
         r = box.pw("type", id=element_id, text=text, enter=press_enter)
         return f"ERROR {r['error']}" if "error" in r else f"typed into [{element_id}]; now at {r['url']}"
 
@@ -381,7 +383,7 @@ def run_task(args):
 def print_summary(r):
     llm = [s for s in r["steps"] if s["kind"] == "llm"]
     tools = [s for s in r["steps"] if s["kind"] == "tool"]
-    avg = lambda xs: sum(xs) / len(xs) if xs else 0  # noqa: E731
+    avg = lambda xs: sum(xs) / len(xs) if xs else 0
     print("\n================ METRICS ================")
     print(f"run {r['run']}  total {r['total_s']}s  agent {r.get('agent_s')}s  setup {r.get('setup')}")
     print(f"LLM: {r['model_calls']} calls, avg {avg([s['secs'] for s in llm]):.1f}s; tokens {r['tokens']}; "

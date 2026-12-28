@@ -1,4 +1,7 @@
-import base64, json, sys
+import base64
+import json
+import sys
+
 from playwright.sync_api import sync_playwright
 
 MARK_JS = """() => {
@@ -39,7 +42,7 @@ with sync_playwright() as p:
     ctx = browser.contexts[0]
     page = ctx.pages[-1] if ctx.pages else ctx.new_page()
     page.bring_to_front()
-    loc = lambda: page.locator('[data-aid="%s"]' % cmd["id"]).first
+    loc = lambda: page.locator(f'[data-aid="{cmd["id"]!s}"]').first
     if act == "goto":
         page.goto(cmd["url"], wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(1500)

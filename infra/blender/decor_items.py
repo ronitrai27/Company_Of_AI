@@ -5,11 +5,13 @@ of its slot; paintings hang with their middle on it. ITEMS at the bottom says wh
 """
 import math
 import random
+from itertools import pairwise
 
 import bmesh
 import office_lib as lib
 from mathutils import Vector
 from office_lib import _obj, box, cyl, group, laptop, plane, sphere
+
 
 # The bakes are shown without the usual screen curve, which makes colours darker and stronger than their code.
 # So here a colour is written the way it should LOOK, and `screen` finds the material colour for it.
@@ -51,7 +53,7 @@ def loft(rings, mat, pos=(0, 0, 0), rot=(0, 0, 0), closed=False, caps=True):
     """Skin over rings of points."""
     bm = bmesh.new()
     rows = [[bm.verts.new(p) for p in ring] for ring in rings]
-    pairs = list(zip(rows, rows[1:], strict=False)) + ([(rows[-1], rows[0])] if closed else [])
+    pairs = list(pairwise(rows)) + ([(rows[-1], rows[0])] if closed else [])
     for a, b in pairs:
         for k in range(len(a)):
             bm.faces.new((a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]))
@@ -164,7 +166,7 @@ def leaf(length, width, mat, pos, tilt, droop=0.3, split=False, fold=0.12, rows=
         # a heart shape: the outer edge starts a little behind the stem
         back = 0.16 * length * (1 - t) ** 3 if split else 0
         grid.append([bm.verts.new((w * f, y - back * abs(f), z + fold * w * (1 - abs(f)) * -1)) for f in (-1, -0.5, 0, 0.5, 1)])
-    for a, b in zip(grid, grid[1:], strict=False):
+    for a, b in pairwise(grid):
         for k in range(4):
             bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
     bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.008)

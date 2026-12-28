@@ -19,7 +19,6 @@ Run from agent/voice/tests:
 """
 
 import asyncio
-import base64
 import os
 import statistics
 import sys

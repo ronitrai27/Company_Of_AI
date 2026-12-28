@@ -79,7 +79,7 @@ async def stt(sarvam: AsyncSarvamAI, key: str, flush_ms: int) -> None:
         task = asyncio.create_task(reader())
         await ws.send_realtime_speech_start(RealtimeSpeechStart())
         start, t_flush = now(), 0.0
-        for i in range(0, len(x) // n):
+        for i in range(len(x) // n):
             await asyncio.sleep(max(0.0, start + (i + 1) * CHUNK_MS / 1000 - now()))      # a mic gives a chunk when it ends
             if done.is_set():
                 break
@@ -165,18 +165,18 @@ async def main() -> None:
         for flush_ms in (300, 300, 180, 180):
             try:
                 await stt(sarvam, key, flush_ms)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Report a failed STT sample and keep benchmarking.
                 print(f"[{key}] {type(e).__name__}: {str(e)[:200]}")
             await asyncio.sleep(0.5)
     try:
         for restart, lang in ((False, "auto"), (True, "auto"), (True, "pa-IN")):
             await resume(sarvam, restart, lang)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Report the resume failure and continue to the LLM probe.
         print(f"[resume] {type(e).__name__}: {str(e)[:200]}")
     try:
         await llm(5, strict=False)
         await llm(5, strict=True)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Keep SDK failures in the benchmark report.
         print(f"[llm] {type(e).__name__}: {str(e)[:300]}")
 
 

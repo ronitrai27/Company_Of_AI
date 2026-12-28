@@ -20,12 +20,12 @@ from typing import Any, Protocol
 FRAME_MS = 32
 
 # Words a finished sentence rarely ends on. Finals arrive in native script, so each language needs its own spelling.
-UNFINISHED = set(
-    "and so but or um uh the a to of with because like then if "
-    "aur toh to ki ke lekin kyunki matlab agar te par "
-    "और तो कि के लेकिन क्योंकि मतलब अगर या "
-    "ਅਤੇ ਤੇ ਕਿ ਪਰ ਕਿਉਂਕਿ ਮਤਲਬ ਜੇ ਜਾਂ ਤਾਂ".split()
-)
+UNFINISHED = {
+    "and", "so", "but", "or", "um", "uh", "the", "a", "to", "of", "with", "because", "like", "then", "if",
+    "aur", "toh", "ki", "ke", "lekin", "kyunki", "matlab", "agar", "te", "par",
+    "और", "तो", "कि", "के", "लेकिन", "क्योंकि", "मतलब", "अगर", "या",
+    "ਅਤੇ", "ਤੇ", "ਕਿ", "ਪਰ", "ਕਿਉਂਕਿ", "ਮਤਲਬ", "ਜੇ", "ਜਾਂ", "ਤਾਂ",
+}
 
 
 @dataclass

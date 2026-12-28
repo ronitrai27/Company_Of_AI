@@ -55,7 +55,7 @@ def start_livekit() -> subprocess.Popen:
     if not exe.exists() or not (HERE / "bin" / "silero_vad.onnx").exists():
         raise SystemExit("Run this first:  uv run python preview/setup.py")
     if pid.exists():                                 # left over from a run that was killed
-        subprocess.run(["taskkill", "/F", "/PID", pid.read_text(), "/FI", "IMAGENAME eq livekit-server.exe"], capture_output=True)
+        subprocess.run(["taskkill", "/F", "/PID", pid.read_text(), "/FI", "IMAGENAME eq livekit-server.exe"], capture_output=True, check=False)
     if "--phone" in sys.argv:                        # one address only: with several, LiveKit names one and listens on another
         ip = wifi_address()
         network = f", node_ip: {ip}, ips: {{includes: ['{ip}/32']}}"

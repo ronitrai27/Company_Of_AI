@@ -27,6 +27,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+import memory_world as w
 from agent_memory import MemoryMiddleware, MemoryStore, OpenAIEmbedder, form
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -36,8 +37,6 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_openai import ChatOpenAI
-
-import memory_world as w
 from memory_demo import new_company
 
 HERE = Path(__file__).resolve().parent
