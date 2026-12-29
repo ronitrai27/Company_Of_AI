@@ -7,6 +7,7 @@ import {
   Minimize,
   RotateCcw,
   RotateCw,
+  Save,
   Sofa,
   ZoomIn,
   ZoomOut,
@@ -19,7 +20,7 @@ import type { BackgroundId } from "./backgrounds";
 import type { ZoomTo } from "./Camera";
 import { useUpload } from "./upload";
 
-/** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
+/** The floating bar under the office. Closed it shows full view, zoom, background and save; the arrow slides
  *  out the rest: the team, the room we are in, from which side, moving and decor. */
 export default function ViewControls({
   agents,
@@ -34,6 +35,7 @@ export default function ViewControls({
   onHand,
   background,
   onBackground,
+  onSavePicture,
   decor,
   onDecor,
 }: {
@@ -51,6 +53,7 @@ export default function ViewControls({
   onHand: (hand: boolean) => void;
   background: BackgroundId;
   onBackground: (background: BackgroundId) => void;
+  onSavePicture: () => void;
   /** the dialog for changing plants, paintings and furniture is open */
   decor: boolean;
   onDecor: () => void;
@@ -211,6 +214,11 @@ export default function ViewControls({
               label="Change background"
               expanded={popup === "backgrounds"}
               onClick={() => toggle("backgrounds")}
+            />
+            <Tool
+              icon={Save}
+              label="Save room as PNG"
+              onClick={onSavePicture}
             />
             <Line />
             <Tool

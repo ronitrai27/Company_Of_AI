@@ -18,8 +18,13 @@ export const isBackground = (id: unknown): id is BackgroundId =>
   id === "custom" || BACKGROUNDS.some((b) => b.id === id);
 
 /** `uploaded` is the address of the user's own picture, if this browser has one. */
-export function backgroundImage(id: BackgroundId, uploaded?: string | null) {
+export function backgroundUrl(id: BackgroundId, uploaded?: string | null) {
   if (id === "white") return undefined;
-  if (id === "custom") return uploaded ? `url("${uploaded}")` : undefined;
-  return `url(/backgrounds/${id}.webp)`;
+  if (id === "custom") return uploaded || undefined;
+  return `/backgrounds/${id}.webp`;
+}
+
+export function backgroundImage(id: BackgroundId, uploaded?: string | null) {
+  const url = backgroundUrl(id, uploaded);
+  return url ? `url("${url}")` : undefined;
 }
