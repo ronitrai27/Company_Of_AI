@@ -1,9 +1,10 @@
-// Reads the text of a PDF, Word, text or Markdown file inside the browser. The file itself is never uploaded.
+// Reads the text of a PDF, Word, PowerPoint, text or Markdown file inside the browser. The file itself is never uploaded.
 import { readDocx } from "./docx";
 import { MAX_CHARS, MAX_MB } from "./limits";
 import { readPdf } from "./pdf";
+import { readPptx } from "./pptx";
 
-const NOT_OURS = "This isn't a PDF, DOCX, TXT or MD file.";
+const NOT_OURS = "This isn't a PDF, DOCX, PPTX, TXT or MD file.";
 
 export type Progress = {
   /** pages (or pictures) that are done, and how many there are */
@@ -59,7 +60,7 @@ export async function readDocument(
 function readBytes(bytes: Uint8Array<ArrayBuffer>, reading: Reading) {
   const start = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
   if (start.includes("%PDF-")) return readPdf(bytes, reading);
-  if (start.startsWith("PK")) return readDocx(bytes, reading);
+  if (start.startsWith("PK")) return readOffice(bytes, reading);
   if (start.startsWith("\xD0\xCF\x11\xE0"))
     throw new ReadError(
       "This is an old or password-protected Word file. Save it as a normal .docx and add it again.",
@@ -67,6 +68,17 @@ function readBytes(bytes: Uint8Array<ArrayBuffer>, reading: Reading) {
   if (/^(.PNG|\xFF\xD8\xFF|GIF8|RIFF)/.test(start))
     throw new ReadError(NOT_OURS);
   return { text: decodeText(bytes), unread: [] };
+}
+
+async function readOffice(bytes: Uint8Array<ArrayBuffer>, reading: Reading) {
+  const { loadAsync } = (await import("jszip")).default;
+  const zip = await loadAsync(bytes).catch(() => null);
+  if (!zip) throw new ReadError("This Office file is damaged.");
+  reading.signal.throwIfAborted();
+
+  if (zip.file("word/document.xml")) return readDocx(zip, bytes, reading);
+  if (zip.file("ppt/presentation.xml")) return readPptx(zip, reading);
+  throw new ReadError(NOT_OURS);
 }
 
 /** Text files come in several encodings, and old Windows ones do not say which. */

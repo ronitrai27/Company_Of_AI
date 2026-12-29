@@ -2,7 +2,7 @@
 // headers, footers, diagrams, charts, and text inside pasted pictures.
 import type JSZip from "jszip";
 import { openOcr } from "./ocr";
-import { ReadError, type Reading } from "./read";
+import type { Reading } from "./read";
 
 const EXTRA =
   /^word\/(header\d*|footer\d*|footnotes|endnotes|diagrams\/data\d*|charts\/chart\d*)\.xml$/;
@@ -10,15 +10,10 @@ const SMALLEST = 120; // pixels: smaller pictures are icons
 const PICTURE_MAX = 3000;
 
 export async function readDocx(
+  zip: JSZip,
   bytes: Uint8Array<ArrayBuffer>,
   { onProgress, signal }: Reading,
 ) {
-  const { loadAsync } = (await import("jszip")).default;
-  const zip = await loadAsync(bytes).catch(() => null);
-  if (!zip) throw new ReadError("This Word file is damaged.");
-  if (!zip.file("word/document.xml"))
-    throw new ReadError("This isn't a Word document (.docx).");
-
   const pictures: Blob[] = [];
   const body = await mainText(bytes, pictures).catch(async (error) => {
     console.warn("Mammoth failed, reading the plain text", error);

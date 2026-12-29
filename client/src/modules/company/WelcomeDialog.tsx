@@ -250,7 +250,7 @@ export function WelcomeDialog({
                       </span>
                     </p>
                     <p className="text-xs text-neutral-600">
-                      PDF, DOCX, TXT or MD
+                      PDF, DOCX, PPTX, TXT or MD
                     </p>
                   </div>
                   <input
