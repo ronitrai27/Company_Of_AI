@@ -50,7 +50,7 @@
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "packageManager": "pnpm@10.11.0"
 }
