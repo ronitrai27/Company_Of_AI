@@ -1,5 +1,5 @@
 # The web app, as `docker compose up` runs it. For development use `pnpm dev` instead.
-FROM node:24-slim
+FROM node:26-slim
 RUN corepack enable
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
