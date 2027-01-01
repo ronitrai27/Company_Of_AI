@@ -43,7 +43,7 @@
     "@biomejs/biome": "2.4.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/mdast": "^4.0.4",
-    "@types/node": "^20",
+    "@types/node": "^26",
     "@types/pdfmake": "^0.3.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
