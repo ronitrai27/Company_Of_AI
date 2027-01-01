@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.pages AS \"pages: Json<Vec<Page>>\" FROM web_calls w\n          WHERE w.status = 'succeeded' AND w.tool LIKE 'search\\_%'\n            AND w.run_id IN (SELECT r.id FROM runs r WHERE r.id = $1 OR r.session_id = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pages: Json<Vec<Page>>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e05e5b08fb5607a407ee6c2d3f55398f7f1b7bac1e6bb9f87335fba2c79c9bd"
+}

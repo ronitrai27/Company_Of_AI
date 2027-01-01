@@ -1,0 +1,66 @@
+/* A thin line joins the steps of a run, from under one icon to the next. */
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.75rem;
+  bottom: 0;
+  left: 0.75rem;
+  width: 1px;
+  background: #d4d4d4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .atWork {
+    animation: glow 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The two curves that make the badge grow out of the top edge. */
+.notch::before,
+.notch::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.notch::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 100%, transparent 14px, #000 14.5px);
+}
+
+.notch::after {
+  left: 100%;
+  background: radial-gradient(
+    circle at 100% 100%,
+    transparent 14px,
+    #000 14.5px
+  );
+}
+
+.pixel {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pixel {
+    animation: blink 1.2s ease-in-out infinite both;
+  }
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,5 @@
+node_modules
+.next
+public/parsers
+.env*
+*.tsbuildinfo

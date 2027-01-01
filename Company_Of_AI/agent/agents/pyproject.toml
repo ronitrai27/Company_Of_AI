@@ -1,0 +1,27 @@
+[project]
+name = "agent-runtime"
+version = "0.1.0"
+description = "The runtime every agent shares. One folder per agent, and shared/ for what they have in common."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "httpx>=0.27",
+    "langchain>=1.7.0",
+    "langchain-openai>=1.8",
+    "langgraph>=1.3",
+    "openai>=3.74", # the first with decisions we tested
+    "pydantic>=2.10",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The files sit directly in agent/agents/ and are imported as `agent_runtime`. shared/tools.json is read
+# from the repo, so install it with --editable.
+[tool.setuptools]
+packages = ["agent_runtime", "agent_runtime.manager", "agent_runtime.shared", "agent_runtime.shared.tools"]
+package-dir = { agent_runtime = "." }
+
+[tool.ruff]
+line-length = 110

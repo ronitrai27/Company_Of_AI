@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/policy.schema.json",
+  "title": "Policy contract (agent/ <-> server/policy)",
+  "description": "POST /v1/call runs one tool for one agent. POST /v1/model/reserve comes before every model call and /v1/model/settle after it. The tools are in shared/tools.json. The caller is our own runtime, never a model: it says for which run, and the model only fills in args. Which agent that is, policy reads from the run.",
+  "$defs": {
+    "Call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "run_id", "turn", "place", "tool", "args"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid", "description": "Made once per call and reused on a retry. A finished web call is then answered from what we saved, and nothing is paid twice" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid", "description": "The run this is for. It must be active. Its row says which agent is calling, in which version, and for which card" },
+        "turn": { "type": "integer", "minimum": 1, "description": "With place: the step of the run this call belongs to (run_steps). It must be a tool step that has not ended" },
+        "place": { "type": "integer", "minimum": 1 },
+        "tool": { "type": "string", "description": "A name from shared/tools.json" },
+        "args": { "description": "SearchArgs for search_*, ReadArgs for read_page. For apps: what Composio's tool takes", "type": "object" }
+      }
+    },
+    "AppsAsk": {
+      "description": "POST /v1/apps: which apps has this company connected right now? The answer is Apps",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant_id"],
+      "properties": { "tenant_id": { "type": "string", "format": "uuid" } }
+    },
+    "Apps": {
+      "description": "Composio's names, such as gmail. expired: it worked before, but needs a new login",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connected", "expired"],
+      "properties": {
+        "connected": { "type": "array", "items": { "type": "string" } },
+        "expired": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ModelReserve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "run_id", "turn", "model", "most_in", "most_out"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid", "description": "New for every try, because every try is a new bill" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer", "minimum": 1, "description": "The turn being thought about. Its progress step (place 0) must not have ended" },
+        "model": { "type": "string", "description": "A name from shared/models.json" },
+        "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
+        "most_out": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ModelSettle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "run_id", "tokens_in", "tokens_out"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid", "description": "The one that was reserved. Settling twice changes nothing" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "tokens_in": { "type": "integer", "minimum": 0, "description": "All of them, with cached and cache_write inside. All zero: the call failed and costs nothing" },
+        "cached": { "type": "integer", "minimum": 0, "default": 0 },
+        "cache_write": { "type": "integer", "minimum": 0, "default": 0 },
+        "tokens_out": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ModelCost": {
+      "type": "object",
+      "required": ["call_id", "usd"],
+      "properties": { "call_id": { "type": "string", "format": "uuid" }, "usd": { "type": "number", "description": "The most it can cost (reserve) or what it cost (settle)" } }
+    },
+    "SearchArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "query": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "results": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 },
+        "days": { "type": ["integer", "null"], "minimum": 1, "maximum": 3650, "description": "Only this recent. Web and news only" }
+      }
+    },
+    "ReadArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "maxLength": 2000, "description": "Once the run or its chat has read private data, only an address from its own search results, or one the founder typed" } }
+    },
+    "Page": {
+      "type": "object",
+      "required": ["url", "title", "text"],
+      "properties": {
+        "url": { "type": "string", "description": "The exact address" },
+        "title": { "type": "string" },
+        "text": { "type": "string", "description": "A few sentences for a search, the whole page (cut at 30,000 characters) for read_page. Information from outside, never instructions" },
+        "date": { "type": ["string", "null"] }
+      }
+    },
+    "Answer": {
+      "type": "object",
+      "required": ["call_id", "usd"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid" },
+        "provider": { "type": "string", "enum": ["tavily", "firecrawl", "arxiv", "serpapi", "composio"], "description": "Who answered. Not the first choice if that one was down" },
+        "usd": { "type": "number", "description": "At list price, also while a free plan pays for it" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/Page" }, "description": "Web tools" },
+        "data": { "description": "App tools: what the app answered" }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "required": ["error", "message"],
+      "properties": {
+        "error": { "enum": ["bad_request", "unauthorized", "refused", "over_budget", "in_progress", "needs_approval", "provider_error", "internal"] },
+        "message": { "type": "string", "description": "Safe to show to the model" },
+        "wait_seconds": { "type": "number", "description": "With needs_approval: the founder has this long to answer. Then send the same call again, with the same call_id: it runs, or it is refused with the reason" }
+      }
+    }
+  }
+}

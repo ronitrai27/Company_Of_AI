@@ -1,0 +1,27 @@
+/* The drifting rows of logos. They pause under the pointer, and stand still when the user prefers less motion. */
+.marquee {
+  position: relative;
+  mask-image: linear-gradient(to right, transparent, #000 8% 92%, transparent);
+}
+.track {
+  display: flex;
+  width: max-content;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track {
+    animation: drift 40s linear infinite;
+  }
+  .track[data-reverse="true"] {
+    animation-direction: reverse;
+  }
+  .marquee:hover .track {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}

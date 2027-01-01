@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/sandbox.schema.json",
+  "title": "Sandbox controller contract (server/sandbox)",
+  "description": "Requests and responses of the sandbox controller. Every request carries tenant_id; the controller refuses to touch a sandbox whose E2B metadata names another tenant.",
+  "$defs": {
+    "LeaseRequest": {
+      "type": "object",
+      "required": ["tenant_id", "agent_id", "idempotency_key"],
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "agent_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,255}$",
+          "description": "Same key + same request = same sandbox (forwarded to E2B's Idempotency-Key)."
+        },
+        "max_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "Total running-time budget for this lease across pauses/resumes. Capped by the controller."
+        }
+      }
+    },
+    "TenantRef": {
+      "type": "object",
+      "required": ["tenant_id"],
+      "additionalProperties": false,
+      "properties": { "tenant_id": { "type": "string", "minLength": 1, "maxLength": 64 } }
+    },
+    "Lease": {
+      "type": "object",
+      "required": ["sandbox_id", "tenant_id", "agent_id", "state", "max_until"],
+      "properties": {
+        "sandbox_id": { "type": "string" },
+        "tenant_id": { "type": "string" },
+        "agent_id": { "type": "string" },
+        "template": { "type": "string" },
+        "state": { "enum": ["running", "paused", "killed"] },
+        "max_until": { "type": "integer", "description": "Unix seconds; after this the controller kills the sandbox." }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "required": ["error", "message"],
+      "properties": {
+        "error": { "enum": ["bad_request", "unauthorized", "not_found", "forbidden", "budget_exceeded", "provider_error"] },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

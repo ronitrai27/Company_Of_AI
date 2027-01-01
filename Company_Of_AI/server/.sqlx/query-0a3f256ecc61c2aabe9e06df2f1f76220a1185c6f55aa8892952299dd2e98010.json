@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM approvals WHERE run_id = $1 AND tool = $2 AND payload_hash = $3 AND status = 'rejected') AS \"no!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "no!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0a3f256ecc61c2aabe9e06df2f1f76220a1185c6f55aa8892952299dd2e98010"
+}

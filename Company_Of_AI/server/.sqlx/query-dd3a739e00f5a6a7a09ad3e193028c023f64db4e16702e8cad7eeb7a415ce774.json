@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET read_private_at = now() WHERE id = $1 AND read_private_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd3a739e00f5a6a7a09ad3e193028c023f64db4e16702e8cad7eeb7a415ce774"
+}

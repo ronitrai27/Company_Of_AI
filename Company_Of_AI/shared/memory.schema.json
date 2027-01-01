@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/memory.schema.json",
+  "title": "Memory contract (agent/memory, db/0002_memory.sql)",
+  "description": "Records the memory engine stores. tenant_id, agent_id and user_id come from the authenticated context, never from model output. The enums here must match the CHECK constraints in db/ (tested).",
+  "$defs": {
+    "ScopeType": { "enum": ["agent", "team", "tenant", "user"], "description": "team = a row in rooms" },
+    "MemoryKind": { "enum": ["fact", "preference", "lesson"] },
+    "MemoryStatus": { "enum": ["candidate", "active", "disputed", "superseded", "archived"] },
+    "Trust": { "enum": ["founder", "company_tool", "teammate", "agent", "external"], "description": "Strongest first. A memory inherits the lowest trust of its evidence." },
+    "EpisodeSource": { "enum": ["card", "conversation", "test"] },
+    "Outcome": { "enum": ["success", "partial", "failure", "unknown"] },
+    "FeedbackSource": { "enum": ["founder", "outcome", "teammate", "checker"] },
+    "Verdict": { "enum": ["accepted", "edited", "rejected", "success", "failure", "statement"] },
+    "Relation": { "enum": ["supports", "contradicts"] },
+    "DreamLevel": { "enum": ["micro", "consolidation", "deep"] },
+    "Memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tenant_id", "scope_type", "scope_id", "kind", "content", "importance", "confidence", "trust", "status", "version", "valid_from"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "scope_type": { "$ref": "#/$defs/ScopeType" },
+        "scope_id": { "type": "string", "format": "uuid" },
+        "kind": { "$ref": "#/$defs/MemoryKind" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "importance": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1, "description": "Calculated from evidence, never the model's own guess." },
+        "trust": { "$ref": "#/$defs/Trust" },
+        "status": { "$ref": "#/$defs/MemoryStatus" },
+        "version": { "type": "integer", "minimum": 1 },
+        "valid_from": { "type": "string", "format": "date-time" },
+        "valid_until": { "type": ["string", "null"], "format": "date-time" },
+        "superseded_by": { "type": ["string", "null"], "format": "uuid" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "last_accessed_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "Episode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tenant_id", "agent_id", "source_type", "source_id", "idempotency_key", "goal", "outcome"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid", "description": "Chosen when the run starts, so memory uses can refer to it." },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "agent_id": { "type": "string", "format": "uuid" },
+        "user_id": { "type": ["string", "null"], "format": "uuid" },
+        "source_type": { "$ref": "#/$defs/EpisodeSource" },
+        "source_id": { "type": "string", "minLength": 1 },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "goal": { "type": "string", "minLength": 1 },
+        "outcome": { "$ref": "#/$defs/Outcome" },
+        "failure_reason": { "type": ["string", "null"] },
+        "trace": { "description": "Messages and tool results, when small enough to keep in Postgres." },
+        "trace_s3_key": { "type": ["string", "null"] },
+        "cost_usd": { "type": "number", "minimum": 0 },
+        "started_at": { "type": ["string", "null"], "format": "date-time" },
+        "ended_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "Feedback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tenant_id", "agent_id", "source", "verdict", "idempotency_key"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "agent_id": { "type": "string", "format": "uuid", "description": "The agent the feedback is about." },
+        "episode_id": { "type": ["string", "null"], "format": "uuid", "description": "Null when said mid-conversation, before the episode exists." },
+        "source": { "$ref": "#/$defs/FeedbackSource" },
+        "from_user_id": { "type": ["string", "null"], "format": "uuid" },
+        "from_agent_id": { "type": ["string", "null"], "format": "uuid" },
+        "verdict": { "$ref": "#/$defs/Verdict" },
+        "before": { "type": ["string", "null"] },
+        "after": { "type": ["string", "null"] },
+        "note": { "type": ["string", "null"] },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 255 }
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.agent_id, r.agent_version, r.card_id, r.session_id, a.role, p.tools AS \"tools?\",\n                a.revoked_at IS NOT NULL AS \"revoked!\",\n                (r.read_private_at IS NOT NULL OR s.read_private_at IS NOT NULL) AS \"read_private!\",\n                (r.status <> 'queued' AND r.ended_at IS NULL AND r.stop_requested_at IS NULL) AS \"working!\",\n                EXISTS (SELECT FROM run_steps t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND t.turn = $3\n                           AND t.place = $4 AND t.kind = CASE WHEN $4 = 0 THEN 'progress' ELSE 'tool' END AND t.ended_at IS NULL) AS \"step!\"\n           FROM runs r JOIN agents a ON a.tenant_id = r.tenant_id AND a.id = r.agent_id\n           LEFT JOIN sessions s ON s.tenant_id = r.tenant_id AND s.id = r.session_id\n           LEFT JOIN agent_permissions p ON p.tenant_id = a.tenant_id AND p.agent_id = a.id AND p.app = $2\n          WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "agent_version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "card_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "session_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "tools?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "revoked!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "read_private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "working!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "step!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a04f0498487ff3d6310175d03e7631448c0ed182b12dbb902ce97fc93671dbe6"
+}

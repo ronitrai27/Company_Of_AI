@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.run_id, w.tool, w.query, w.status, w.provider, w.pages AS \"pages: Json<Vec<Page>>\", u.usd::float8 AS \"usd!\",\n                w.created_at > now() - interval '3 minutes' AS \"recent!\"\n           FROM web_calls w JOIN usage u ON u.tenant_id = w.tenant_id AND u.id = w.id WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "tool",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "query",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "pages: Json<Vec<Page>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "usd!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 7,
+        "name": "recent!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "000bb1549d256d7982d1712887c470a296da824fe36bb47da4cf4d916d3a8031"
+}

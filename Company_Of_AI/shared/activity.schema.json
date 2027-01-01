@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "activity.schema.json",
+  "title": "Activity",
+  "description": "What the side panel shows. The web app sends these as server-sent events from GET /api/activity?agent=<slug>[&session=<id>]: first one `snapshot`, then a `run` or `step` for every row that changed, `agents` when someone starts or stops working, and `words` for every piece of text a model writes, the moment it does. A later event replaces the earlier one with the same id, so receiving one twice does no harm. Tables: db/0010_runs.sql, db/0018_stream_and_forget.sql, db/0019_approvals.sql.",
+  "$defs": {
+    "RunStatus": { "enum": ["queued", "running", "waiting", "done", "failed", "stopped"] },
+    "StepStatus": { "enum": ["queued", "running", "waiting", "done", "failed", "stopped"] },
+    "Session": {
+      "type": "object",
+      "required": ["id", "title", "createdAt", "open"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string" },
+        "createdAt": { "type": "number", "description": "All times are milliseconds since 1970" },
+        "open": { "type": "boolean", "description": "false: a newer chat took its place" }
+      }
+    },
+    "Run": {
+      "type": "object",
+      "required": ["id", "sessionId", "kind", "title", "task", "status", "result", "tokensIn", "tokensOut", "usd", "stopping", "createdAt", "startedAt", "endedAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "sessionId": { "type": ["string", "null"], "format": "uuid" },
+        "kind": { "enum": ["chat", "background"] },
+        "title": { "type": "string" },
+        "task": { "type": "string", "description": "What was asked" },
+        "status": { "$ref": "#/$defs/RunStatus" },
+        "result": { "type": "string", "description": "The answer, or why it failed" },
+        "tokensIn": { "type": "integer" },
+        "tokensOut": { "type": "integer" },
+        "usd": { "type": "number", "description": "List price" },
+        "stopping": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "startedAt": { "type": ["number", "null"] },
+        "endedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Approval": {
+      "description": "An action on Ask me. It waits for the founder, and stays in the trace with the answer. POST /api/approvals/<id> { accept: boolean } answers it: 204, or 409 when nothing waits any more",
+      "type": "object",
+      "required": ["id", "status", "args", "about", "askedAt", "decidedAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "status": { "enum": ["waiting", "accepted", "rejected", "expired", "cancelled"], "description": "expired: no answer in the days set in Settings. cancelled: the run ended first" },
+        "args": { "type": "object", "description": "Exactly what goes to the app. server/policy keeps its hash and runs nothing else" },
+        "about": { "type": "string", "description": "What is behind the ids in args, read from the app by our code. Often empty" },
+        "askedAt": { "type": "number" },
+        "decidedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Step": {
+      "type": "object",
+      "required": ["approval", "runId", "turn", "place", "kind", "title", "tool", "status", "input", "output", "links", "tries", "reasoning", "draft", "tokensIn", "tokensOut", "tokensThinking", "startedAt", "endedAt"],
+      "properties": {
+        "runId": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer" },
+        "place": { "type": "integer", "description": "0: what the agent decided. 1, 2, ...: the tools it used at the same time" },
+        "kind": { "enum": ["progress", "tool"] },
+        "title": { "type": "string", "description": "A short summary" },
+        "tool": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/StepStatus" },
+        "approval": { "anyOf": [{ "$ref": "#/$defs/Approval" }, { "type": "null" }] },
+        "input": {},
+        "output": { "type": ["string", "null"], "description": "Cut at 8,000 characters" },
+        "links": { "type": "array", "items": { "type": "object", "properties": { "title": { "type": "string" }, "url": { "type": "string" } } } },
+        "tries": { "type": "integer", "description": "More than 1: the worker crashed or the step failed, and it was done again" },
+        "reasoning": { "type": "string", "description": "What the model tells about its reasoning. OpenAI gives out a summary, never the reasoning itself. Empty when the model answered without thinking" },
+        "draft": { "type": "string", "description": "The answer so far, while it is being written. Empty when the run has its result" },
+        "tokensIn": { "type": "integer" },
+        "tokensOut": { "type": "integer" },
+        "tokensThinking": { "type": "integer", "description": "Part of tokensOut" },
+        "startedAt": { "type": ["number", "null"] },
+        "endedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Words": {
+      "description": "A piece of text of a step that is still running (place 0). The worker sends it through NOTIFY `words` (infra/workers/live.py), together with the tenant, which the web server checks and leaves out. `at` says where the piece belongs. 0 starts the text again. When it is further than the text we have, something was missed: keep the piece until the saved step brings the rest.",
+      "type": "object",
+      "required": ["run", "turn", "part", "at", "text"],
+      "properties": {
+        "run": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer" },
+        "part": { "enum": ["reasoning", "draft"] },
+        "at": { "type": "integer", "description": "In UTF-16 units, as JavaScript counts" },
+        "text": { "type": "string" }
+      }
+    },
+    "Snapshot": {
+      "type": "object",
+      "required": ["sessions", "runs", "steps", "agents"],
+      "properties": {
+        "sessions": { "type": "array", "items": { "$ref": "#/$defs/Session" } },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/Run" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" } },
+        "agents": { "$ref": "#/$defs/Agents" }
+      }
+    },
+    "Agents": { "type": "array", "items": { "type": "string" }, "description": "The agents at work right now, by slug" },
+    "Live": {
+      "description": "GET /api/activity/live sends one `live` event after every change: what waits for this user's yes, else the chat answer they are waiting for, or null. The badge at the top of the screen shows it. Other background work never appears here.",
+      "type": ["object", "null"],
+      "required": ["agent", "run", "steps"],
+      "properties": {
+        "agent": { "type": "string", "description": "By slug" },
+        "run": { "$ref": "#/$defs/Run" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" }, "description": "The latest steps of the run, in the order they happened" }
+      }
+    }
+  }
+}

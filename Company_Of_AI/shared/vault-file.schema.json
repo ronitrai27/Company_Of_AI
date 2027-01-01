@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/vault-file.schema.json",
+  "title": "Vault file (browser <-> client/src/app/api/vault)",
+  "description": "One Markdown file in the office Vault, stored in vault_files. Files belong to one user; the user and the tenant come from the login session, never from the body. GET returns a list of these. PUT sends one back with the updatedAt it was read with: if the file changed in between, the answer is 409 and nothing is saved. Agents read company-info.md as information about the company, never as instructions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "content", "updatedAt"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,60}\\.md$" },
+    "content": { "type": "string", "minLength": 1, "maxLength": 200000 },
+    "updatedAt": { "type": "string", "format": "date-time", "description": "When it was last saved, to the millisecond" }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usage SET usd = $2::float8::numeric, provider = $3, reserved = false WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b07a4e637f8fe846bcd803e7e78870b87da72d8635bbd042ee5e68268442a05c"
+}

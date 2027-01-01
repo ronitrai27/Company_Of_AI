@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tool, payload_hash, status, result, updated_at > now() - interval '3 minutes' AS \"recent!\"\n           FROM ledger WHERE idempotency_key = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tool",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "payload_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "result",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "recent!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "ce66f99f1b446c182925446897a5832d4b51c1c69c055448f60cee6e2601504d"
+}

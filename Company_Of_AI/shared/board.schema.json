@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/board.schema.json",
+  "title": "The whiteboard and its records (db/0009_work.sql)",
+  "description": "Goals, cards, messages and the ledger of actions. The words below are the only ones the database accepts.",
+  "$defs": {
+    "Board": {
+      "type": "array",
+      "description": "What GET /api/board sends as the event `board`: every card that is not cancelled, oldest first, and all of it again after each change (server-sent events)",
+      "items": { "$ref": "#/$defs/Card" }
+    },
+    "Card": {
+      "type": "object",
+      "required": ["id", "title", "goal", "doneWhen", "deadline", "status", "reason", "owner", "forRole", "madeBy", "createdAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string" },
+        "goal": { "type": "string" },
+        "doneWhen": { "$ref": "#/$defs/DoneWhen" },
+        "deadline": { "type": ["number", "null"], "description": "Milliseconds since 1970, like createdAt" },
+        "status": { "$ref": "#/$defs/CardStatus" },
+        "reason": { "type": ["string", "null"] },
+        "owner": { "type": ["string", "null"], "description": "Name of the agent on it. null: it waits for one, and only a card that is ready can" },
+        "forRole": { "type": "string", "description": "Which kind of agent fits. Can be empty" },
+        "madeBy": { "type": ["string", "null"] },
+        "createdAt": { "type": "number" }
+      }
+    },
+    "AddCard": {
+      "type": "object",
+      "description": "The input of the Manager's add_card tool (agent/agents/manager/card.py). This is all a model writes. Saving, the whiteboard and the walk to it are code",
+      "required": ["title", "for_role", "goal", "done_when", "deadline"],
+      "properties": {
+        "title": { "type": "string" },
+        "for_role": { "type": "string" },
+        "goal": { "type": "string" },
+        "done_when": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "deadline": { "type": "string", "description": "With the time zone. Empty: the founder named none" }
+      }
+    },
+    "GoalStatus": { "enum": ["active", "done", "dropped"] },
+    "CardStatus": {
+      "enum": ["ready", "in_progress", "checking", "delivering", "done", "needs_approval", "blocked", "failed", "cancelled"],
+      "description": "Only code sets done, and only when every done_when item is true and the delivery is confirmed. The database refuses it otherwise"
+    },
+    "DoneWhen": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "done"],
+        "properties": { "text": { "type": "string" }, "done": { "type": "boolean" } }
+      }
+    },
+    "CardBudget": {
+      "type": "object",
+      "description": "Checked before each step",
+      "properties": {
+        "usd": { "type": "number" },
+        "tokens": { "type": "integer" },
+        "tool_calls": { "type": "integer" },
+        "minutes": { "type": "integer" }
+      }
+    },
+    "CardEventKind": { "enum": ["created", "status", "step", "note", "artifact", "limit"] },
+    "MessageKind": {
+      "enum": ["chat", "change", "question", "answer"],
+      "description": "chat: you and an agent. The other three are between agents and always belong to a card"
+    },
+    "ChangeMode": { "enum": ["interrupt", "after"], "description": "For a change: stop the current step, or wait for it" },
+    "LedgerStatus": { "enum": ["started", "succeeded", "failed", "unknown"] },
+    "WebCallStatus": { "enum": ["running", "succeeded", "failed"] }
+  }
+}

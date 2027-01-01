@@ -1,0 +1,131 @@
+/* The empty drawings (EmptyArt.tsx). Only transform and opacity move, so it costs next to nothing. */
+.lamp {
+  fill: #fff;
+}
+.moth {
+  transform: translate(96px, 78px);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flag {
+    transform-origin: 152px 76px;
+    animation: flag 5s ease-in-out infinite;
+  }
+  .door {
+    transform-origin: 97px 110px;
+    animation: door 5s ease-in-out infinite;
+  }
+  .moth {
+    animation: moth 5s ease-in-out infinite;
+  }
+  .moth path {
+    animation: flap 0.16s ease-in-out infinite alternate;
+  }
+  .ufo {
+    animation: hover 3.2s ease-in-out infinite;
+  }
+  .tiles {
+    animation: tiles 3.6s linear infinite;
+  }
+  .scan {
+    animation: scan 2.8s ease-in-out infinite;
+  }
+  .lamp {
+    animation: lamp 1.2s ease-in-out infinite;
+  }
+  .lamp:nth-of-type(2) {
+    animation-delay: 0.2s;
+  }
+  .lamp:nth-of-type(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes flag {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0deg);
+  }
+  65% {
+    transform: rotate(-26deg);
+  }
+  74% {
+    transform: rotate(6deg);
+  }
+  82% {
+    transform: rotate(-10deg);
+  }
+}
+@keyframes door {
+  0%,
+  30%,
+  100% {
+    transform: rotate(0deg);
+  }
+  8% {
+    transform: rotate(4deg);
+  }
+  18% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes moth {
+  0%,
+  6% {
+    transform: translate(96px, 84px) scale(0.5);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  28% {
+    transform: translate(58px, 66px);
+  }
+  42% {
+    transform: translate(66px, 38px);
+  }
+  54% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    transform: translate(30px, 10px);
+    opacity: 0;
+  }
+}
+@keyframes flap {
+  to {
+    transform: scaleX(0.35);
+  }
+}
+@keyframes hover {
+  50% {
+    transform: translateY(5px);
+  }
+}
+/* exactly one tile up, so the end looks like the start */
+@keyframes tiles {
+  to {
+    transform: translateY(-42px);
+  }
+}
+@keyframes scan {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateY(150px);
+    opacity: 0;
+  }
+}
+@keyframes lamp {
+  50% {
+    opacity: 0.35;
+  }
+}

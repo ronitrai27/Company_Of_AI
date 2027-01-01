@@ -1,0 +1,22 @@
+[project]
+name = "workers"
+version = "0.1.0"
+description = "Runs the agents' work on Temporal, so a crash or a restart loses nothing."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "agent-runtime",
+    "psycopg[binary,pool]>=3.3.11",
+    "python-dotenv>=1.2.4",
+    "temporalio>=1.38",
+    "tzdata; sys_platform == 'win32'", # time zones, which Windows does not have
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+agent-runtime = { path = "../../agent/agents", editable = true }
+
+[tool.ruff]
+line-length = 120

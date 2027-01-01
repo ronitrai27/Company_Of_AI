@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT settings AS \"s: Json<Settings>\" FROM company_settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "s: Json<Settings>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0908a12e19c912162b2977472bb6dbf20662cd1b277f3d5fd3bfcb9f5de5cccf"
+}

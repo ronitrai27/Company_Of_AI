@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex') AS \"hash!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hash!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1585144aa5f273aae4a39db8bb9f36fa5f8afe6e4d5c8d0358b767ec195e5632"
+}
