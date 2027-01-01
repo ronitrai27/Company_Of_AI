@@ -8,7 +8,7 @@ description = "The front door for the browser: checks who is calling, then talks
 [dependencies]
 axum = "0.8"
 dotenvy = "0.15"
-jsonwebtoken = { version = "10", default-features = false, features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.8", default-features = false, features = ["macros", "postgres", "runtime-tokio", "tls-rustls-ring", "uuid"] }
