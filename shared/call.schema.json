@@ -22,14 +22,13 @@
         "agent": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["id", "name", "role", "voice", "man", "model"],
+          "required": ["id", "name", "role", "voice", "man"],
           "properties": {
             "id": { "type": "string", "format": "uuid" },
             "name": { "type": "string", "minLength": 1, "maxLength": 30 },
             "role": { "type": "string", "minLength": 1, "maxLength": 60 },
             "voice": { "type": "string", "pattern": "^[a-z0-9_]{1,60}$" },
-            "man": { "type": "boolean" },
-            "model": { "type": "string", "pattern": "^[a-z0-9.-]{1,60}$", "description": "The model chosen on the page of the agent. It also does the talking" }
+            "man": { "type": "boolean" }
           }
         }
       }

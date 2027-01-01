@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
-from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, NoInternet, Place, ToolFailed, ToolResult, Waits
+from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, ToolFailed, ToolResult, Waits
 from psycopg.types.json import Jsonb
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -22,8 +22,6 @@ from live import StepLive, Words
 
 MAX_TRIES = 10
 MAY_NOT = "may_not_go_on"  # the kind of error that ends a run at once, with its reason
-OFFLINE = "offline"  # the kind of error after which work in the background waits for the internet
-TRIES_OFFLINE = 4
 BEAT = 2  # seconds
 log = logging.getLogger("steps")
 
@@ -98,7 +96,7 @@ class Steps:
                     """INSERT INTO run_steps (tenant_id, run_id, turn, place, kind, title, status, tries, started_at)
                        VALUES (%s, %s, %s, 0, 'progress', 'Thinking', 'running', 1, clock_timestamp())
                        ON CONFLICT (tenant_id, run_id, turn, place) DO UPDATE
-                          SET tries = run_steps.tries + 1, title = 'Thinking', reasoning = '', draft = '', first_ms = NULL""",
+                          SET tries = run_steps.tries + 1, reasoning = '', draft = '', first_ms = NULL""",
                     (step.ref.tenant, *key),
                 )
                 run = await load_run(db, step.ref.run)
@@ -108,13 +106,6 @@ class Steps:
                     decision = await self.agent.decide(run, live)
                 except MayNotGoOn as why:
                     raise ApplicationError(str(why), type=MAY_NOT, non_retryable=True) from why
-                except NoInternet as why:
-                    if run.kind != "background" or activity.info().attempt < TRIES_OFFLINE:
-                        raise
-                    async with as_tenant(self.pool, step.ref.tenant) as db:
-                        line = "No internet. I go on by myself when it is back"
-                        await db.execute("UPDATE run_steps SET title = %s WHERE run_id = %s AND turn = %s AND place = 0", (line, *key))
-                    raise ApplicationError(str(why), type=OFFLINE, non_retryable=True) from why
             async with as_tenant(self.pool, step.ref.tenant) as db:
                 await save_decision(db, step, decision, live)
             return len(decision.tools)

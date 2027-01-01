@@ -17,7 +17,6 @@ use crate::apps::{Apps, Linked};
 use crate::db::{self, Start};
 use crate::error::Error;
 use crate::model::{self, Cost, Reserve, Settle};
-use crate::talk::{self, Talk};
 use crate::tools::{Tool, Tools};
 use crate::web::{Page, Web};
 
@@ -67,7 +66,6 @@ pub fn router(policy: Arc<Policy>) -> Router {
         .route("/v1/apps", post(linked))
         .route("/v1/model/reserve", post(reserve))
         .route("/v1/model/settle", post(settle))
-        .route("/v1/talk/reserve", post(reserve_talk))
         .route_layer(middleware::from_fn_with_state(policy.clone(), only_our_runtime))
         .route("/health", get(|| async { "ok" }))
         .with_state(policy)
@@ -93,10 +91,6 @@ async fn linked(State(policy): State<Arc<Policy>>, Json(who): Json<Who>) -> Resu
 
 async fn reserve(State(policy): State<Arc<Policy>>, Json(ask): Json<Reserve>) -> Result<Json<Cost>, Error> {
     model::reserve(&policy.pool, &ask).await.map(Json)
-}
-
-async fn reserve_talk(State(policy): State<Arc<Policy>>, Json(ask): Json<Talk>) -> Result<Json<Cost>, Error> {
-    talk::reserve(&policy.pool, &ask).await.map(Json)
 }
 
 async fn settle(State(policy): State<Arc<Policy>>, Json(done): Json<Settle>) -> Result<Json<Cost>, Error> {

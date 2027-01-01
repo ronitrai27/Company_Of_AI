@@ -44,20 +44,12 @@ Open <http://localhost:3000/auth> and enter your name. You are the owner of this
 
 That one command starts six services: the web app, the worker that runs the agents, the policy server, the voice server, Temporal and Postgres. **[SETUP.md](SETUP.md) explains each one**, which key switches on what, and what to do when something is wrong.
 
-**Changing the code?** Use this one instead. It starts five services (the worker, the policy server, the voice server, Temporal and Postgres), sets up the database, and restarts a service by itself when you save its code:
-
-```bash
-docker compose watch policy worker voice
-```
-
-Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm dev`. The first time it needs a `.env`: [CONTRIBUTING.md](CONTRIBUTING.md#run-it-for-development) has the steps.
-
 <details>
 <summary>Optional keys, another port, and safety</summary>
 
 - Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
-- Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
+- Connecting apps: Aikya's own connectors are primary (Gmail, Calendar, Drive, Docs, Sheets, GitHub, Telegram, Notion, Slack, Discord; tokens stay on your server). Composio is additional/secondary for other apps and needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
 - This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is; use the server setup below.
 - Forgot your password? `docker compose exec web node scripts/reset-password.mjs`
@@ -183,6 +175,39 @@ Code, docs, design, bug reports and ideas all help. Start with [CONTRIBUTING.md]
 ## Licence
 
 [Apache 2.0](LICENSE): use it, change it and ship it, also commercially. See [NOTICE](NOTICE).
+
+## Running the company
+
+The execution plane is live: a goal in, cards on the whiteboard, six workers (Riya, Karan, Sara, Dev, Maya, Simran) carrying them out through the FireBull engine, and a standup out. See [Execution_plane.md](Execution_plane.md).
+
+```
+python -m company run "ship the landing page this week"
+python -m company morning           # fresh standup, read out loud (voice/*.mp3)
+```
+
+After the first round of work the manager (ROX) reads the whiteboard: blocked work gets a
+retry card when another approach could work, thin results get follow-ups, done cards stay
+done. Every card line in the standup carries its effort: steps taken and seconds spent.
+
+- **Plan flow** (`company/flows.py`): every goal gets a plan file whose steps track their
+  state (`[ ]`, `[→]`, `[✓]`, `[!]`). The planner opens the plan, finished work marks its
+  step, follow-up cards join as new steps, and the standup shows the plan's progress.
+- **Shared memory** (`company/memory.py`): the company remembers decisions and learnings
+  across runs in one JSON file, recalls what fits the next goal for the manager, and never
+  keeps two copies of one line.
+- **Cron schedule** (`company/schedule.py`): five-field cron jobs over goals.
+
+```
+python -m company schedule add "30 22 * * *" "clear the whiteboard overnight"
+python -m company schedule list
+python -m company daemon
+```
+
+- **Shell that always runs** (`vendor/firebull/sandbox.py`): on a machine where no sandbox
+  can start and no unprivileged user exists (a hosted runner, for example), a safe shell
+  command runs directly with a plain environment (no API keys), after the same risk check
+  as everywhere else. The company runner turns this on itself; set
+  `COMPANY_SHELL_DIRECT=0` to turn it off.
 
 ## Contributors
 

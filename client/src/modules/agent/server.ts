@@ -6,7 +6,7 @@ import type { Owner } from "@/modules/auth/session";
 import { type SavedTools, startTools } from "@/modules/connections/tools";
 import { asTenant } from "@/modules/db/tenant";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
-import { type AgentSettings, DEFAULT_VOICE, DEPTHS, MODELS } from "./options";
+import { type AgentSettings, DEFAULT_VOICE, MODELS } from "./options";
 
 /** Only the agents that have a row: the user changed them, or they had work. */
 export function loadAgents(tenantId: string) {
@@ -16,7 +16,6 @@ export function loadAgents(tenantId: string) {
     >(
       `SELECT slug AS id, name, voice_id AS voice,
               role_config->>'model' AS model, role_config->>'instructions' AS instructions,
-              coalesce(role_config->>'depth', 'neutral') AS depth,
               revoked_at IS NOT NULL AS revoked
          FROM agents WHERE slug IS NOT NULL`,
     );
@@ -28,12 +27,10 @@ export function loadAgents(tenantId: string) {
 async function current(db: PoolClient, id: AgentId) {
   const look = AGENTS.find((a) => a.id === id) ?? AGENTS[0];
   const { rows } = await db.query<
-    { [K in keyof AgentSettings]: AgentSettings[K] | null } & {
-      revoked: boolean;
-    }
+    { [K in keyof AgentSettings]: string | null } & { revoked: boolean }
   >(
     `SELECT name, voice_id AS voice, role_config->>'model' AS model,
-            role_config->>'instructions' AS instructions, role_config->>'depth' AS depth, revoked_at IS NOT NULL AS revoked
+            role_config->>'instructions' AS instructions, revoked_at IS NOT NULL AS revoked
        FROM agents WHERE slug = $1 FOR UPDATE`,
     [id],
   );
@@ -46,7 +43,6 @@ async function current(db: PoolClient, id: AgentId) {
       voice: saved?.voice ?? DEFAULT_VOICE[id],
       model: saved?.model ?? MODELS[0].id,
       instructions: saved?.instructions ?? "",
-      depth: saved?.depth ?? DEPTHS[0].id,
     },
   };
 }
@@ -66,11 +62,7 @@ export function saveAgent(me: Owner, id: AgentId, s: AgentSettings) {
         s.name,
         role,
         s.voice,
-        {
-          model: s.model,
-          instructions: s.instructions,
-          ...(role === "Researcher" && { depth: s.depth }),
-        },
+        { model: s.model, instructions: s.instructions },
       ],
     );
     const changes = changesOf(settings, s).map((change) =>

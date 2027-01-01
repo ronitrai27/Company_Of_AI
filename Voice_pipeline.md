@@ -4,10 +4,10 @@
 
 ## The idea
 
-Real work takes minutes, and nobody wants to wait on the line that long. So talking and working are two jobs, done by the same model: the one you chose on the agent's page.
+A model that is good at work is slow to answer. A model that answers fast is not good enough to do the work. So we use two:
 
-- **The talker** answers at once. It thinks as little as the model allows, and it has no apps.
-- **The agent** works in the background with your apps, under the same rules as for a written message.
+- **The talker** is small and fast. It keeps the conversation going. It has no apps and no access to your company.
+- **The agent** is the real one. It works in the background with your apps, under the same rules as for a written message.
 
 You hear one person. The talker answers at once, says what the agent is doing right now, and tells you the result when it is there.
 
@@ -17,7 +17,7 @@ You hear one person. The talker answers at once, says what the agent is doing ri
   "Hey ROX", or a click on the agent while the mic is on
       │   your browser hears the name. No server of ours, no cost
       ▼
-  the web app ── checks your login, reads the agent's saved name, voice and model
+  the web app ── checks your login, reads the agent's saved name and voice
       │
       ▼
   a LiveKit room (WebRTC) with you and the agent in it
@@ -71,7 +71,7 @@ You hear one person. The talker answers at once, says what the agent is doing ri
 
 - **It can't say that work is done when it is not.** It only knows a list that our code reads from the database: the running step, the result, the error.
 - **It can't accept for you.** "Yes, send it" said out loud accepts nothing. You press Accept on the screen, as always. See [Controle_plane.md](Controle_plane.md).
-- **It can't reach your apps.** It has three tools: start the work, stop the work, and look at the whiteboard, also for any days you ask about. For the last one the Manager walks to the board, reads it, comes back and tells you.
+- **It can't reach your apps.** It has three tools: start the work, stop the work, and look at the whiteboard. For the last one the Manager walks to the board, reads it, comes back and tells you.
 - **It can't be called by another website.** The voice server listens only on your own computer and refuses requests from web pages. Each call has a fresh key for one room.
 
 Everything said is saved in the agent's chat, next to your written messages. An answer
@@ -79,7 +79,7 @@ of the talking model is saved with its trace: the check for work, what it decide
 
 ## What we measured
 
-One call each on a home laptop with a recorded voice, when a small Sarvam model did the talking. Calls with the agent's own model are not measured yet. This shows that the parts work together; it is not a speed benchmark.
+One call each on a home laptop with a recorded voice. This shows that the parts work together; it is not a speed benchmark.
 
 | | Heard by the caller |
 |---|---|
@@ -93,7 +93,7 @@ In the call, the Manager read the whiteboard in 5.6 s, and the agent told the re
 ## What is still missing
 
 - **Calls work on your own computer only.** A server on the internet needs public ports and TLS for the sound.
-- **Speech is not in the budget yet.** Hearing and speaking cost Sarvam credit that the app does not count. What the model says is counted, like all work.
+- **Talking is not in the budget yet.** Speech and the talker cost Sarvam credit that the app does not count. Work is counted as always.
 - **Names need a browser with speech recognition**, such as Chrome, and an open tab. Chrome sends the sound to Google to turn it into text while it waits for a name. The mic in the bar below the office turns that off.
 - **No numbers from many calls,** noisy rooms or slow networks yet.
 

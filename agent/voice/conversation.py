@@ -25,11 +25,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
 import psycopg
 from openai import OpenAIError
 
-from bill import MayNotTalk
 from chat import Chat
 from desk import Desk
 from ears import Ears, sounds_unfinished
@@ -43,7 +41,7 @@ from words import NAMES, clean, cut_sentences, is_goodbye, is_listening_noise, w
 log = logging.getLogger("conversation")
 
 HUM_AFTER_S = 1.0
-FIRST_WORD_LIMIT_S = 10  # the bigger models think a little first
+FIRST_WORD_LIMIT_S = 6
 UPDATE_EVERY_S = 5
 WRITING_S = 1  # writing and speaking an update takes about this long, so it starts earlier and is heard on time
 NEWS_AFTER_S = 0.6
@@ -87,7 +85,6 @@ class Reply:
     task: asyncio.Task[None] | None = None
     voice_ended: float | None = None
     tools: list[str] = field(default_factory=list)
-    days: tuple[str, str] = ("", "")  # which days of the whiteboard, when they asked about a time
     accepted: bool = False
     asked_at: datetime | None = None
     news: list[str] = field(default_factory=list)
@@ -141,7 +138,6 @@ class Conversation:
     async def run(self) -> None:
         with contextlib.suppress(psycopg.Error):
             self.messages = [*await self.chat.earlier(), *self.messages]
-            self.desk.zone = self.talker.zone = await self.chat.zone()
         following = asyncio.create_task(self.desk.run())
         try:
             self._spawn(self._prepare_hum(self.language))
@@ -244,7 +240,7 @@ class Conversation:
             reply.asked_at = None  # the run of the work saves these words
             self._save(self.desk.give(reply.question))
         elif LOOK in reply.tools and reply.asked_at:
-            self.looking = Look(Reply(reply.question, asked_at=reply.asked_at, trace=reply.trace, days=reply.days), reply.asked_at)
+            self.looking = Look(Reply(reply.question, asked_at=reply.asked_at, trace=reply.trace), reply.asked_at)
             reply.asked_at = None  # saved together with what it saw
             self.looking.task = self._spawn(self._look(self.looking))
         reply.tools = []
@@ -252,7 +248,7 @@ class Conversation:
     async def _look(self, look: Look) -> None:
         self.tell_page({"type": "look"})
         step = look.answer.trace.tool(LOOK, "Looked at the whiteboard", {"question": look.answer.question})
-        step.output = cards = await self.desk.whiteboard(*look.answer.days)
+        step.output = cards = await self.desk.whiteboard()
         note = SEEN.format(question=look.answer.question, cards=cards)
         messages = [*self.messages, {"role": "user", "content": note}]
         look.answer.task = self._spawn(self._write(look.answer, messages, may_act=False))
@@ -352,8 +348,6 @@ class Conversation:
                     if isinstance(text, dict):
                         reply.tools.append(text["tool"])
                         says.append(clean(text["say"]))
-                        if text["tool"] == LOOK:
-                            reply.days = (text["since"], text["until"])
                         continue
                     ready, rest = cut_sentences(rest + text)
                     for sentence in ready:
@@ -367,12 +361,7 @@ class Conversation:
                 sentences.put_nowait(say)
             step.end(self._decided(reply.tools, moment))
             self._act(reply)
-        except MayNotTalk as why:
-            step.end(f"Could not answer: {why}"[:300], "failed")
-            if not reply.is_update:
-                sentences.put_nowait(f"Sorry, I can't answer: {why}.")
-            return
-        except (TimeoutError, OpenAIError, httpx.HTTPError, LookupError) as error:
+        except (TimeoutError, OpenAIError, LookupError) as error:
             log.error("the talking model failed: %s: %s", type(error).__name__, str(error)[:300])
             step.end("The voice model did not answer", "failed")
         if not written and not reply.is_update:

@@ -28,13 +28,6 @@ export const VOICES = [
   { id: "shubh_en_recovery", name: "Shubh", note: "Male, calm" },
 ];
 
-/** How deep a research goes. The first one is the default. */
-export const DEPTHS = [
-  { id: "neutral", name: "Neutral", note: "Fewer sources, fast and cheap" },
-  { id: "deep", name: "Deep", note: "More parts and sources, slower" },
-] as const;
-export type Depth = (typeof DEPTHS)[number]["id"];
-
 export const DEFAULT_VOICE: Record<AgentId, string> = {
   rox: "dev_en_conversational",
   riya: "aparna_en_companion",
@@ -50,8 +43,6 @@ export type AgentSettings = {
   voice: string;
   model: string;
   instructions: string;
-  /** only the Researcher has it */
-  depth: Depth;
 };
 
 /** A name we can safely put in a sentence: letters (any script), digits, spaces and . ' - */
@@ -65,7 +56,5 @@ export const cleanName = (value: unknown) => {
 
 export const isVoice = (value: unknown): value is string =>
   VOICES.some((v) => v.id === value);
-export const isDepth = (value: unknown): value is Depth =>
-  DEPTHS.some((d) => d.id === value);
 export const isModel = (value: unknown): value is string =>
   MODELS.some((m) => m.id === value);

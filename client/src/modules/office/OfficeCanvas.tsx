@@ -7,7 +7,7 @@
 // - labels are HTML overlays, not 3D text
 import { ContactShadows, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
@@ -172,12 +172,6 @@ export default function OfficeCanvas({
     }
   };
 
-  const openBoard = useCallback((list: "open" | "done") => {
-    setDecor(null);
-    setOpened(null);
-    setSelected(list === "done" ? "plan_done" : "plan");
-  }, []);
-
   const openSheet = (id: AgentId) => {
     setSelected(null);
     setDecor(null);
@@ -277,11 +271,7 @@ export default function OfficeCanvas({
           <Suspense fallback={<Waiting onReady={onReady} />}>
             {room === "office" ? (
               <>
-                <OfficeModel
-                  onSelect={select}
-                  onBoard={openBoard}
-                  labels={!decor}
-                />
+                <OfficeModel onSelect={select} labels={!decor} />
                 <OfficeDecor picked={decor} onPick={pick} />
                 {/* not before we know who was laid off */}
                 {(state === "loading" ? [] : inOffice).map((look) => {
@@ -369,12 +359,7 @@ export default function OfficeCanvas({
         />
       )}
 
-      {(selected === "plan" || selected === "plan_done") && (
-        <BoardDialog
-          first={selected === "plan" ? "open" : "done"}
-          onClose={() => setSelected(null)}
-        />
-      )}
+      {selected === "plan" && <BoardDialog onClose={() => setSelected(null)} />}
 
       {decor && (
         <DecorDialog

@@ -1,7 +1,7 @@
 // Text and drawings on the boards are painted once onto a 2D canvas and used as a texture.
 // Cheaper than 3D text, and it is painted again only when a card changes.
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { openOf, progressOf } from "@/modules/board/progress";
+import { inOrder, progressOf } from "@/modules/board/progress";
 import type { Card } from "@/modules/board/types";
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -60,7 +60,7 @@ export const drawBoard =
     ctx.lineTo(50 + ctx.measureText("Our tasks").width, 95);
     ctx.stroke();
 
-    const rows = openOf(cards);
+    const rows = inOrder(cards);
     const shown = rows.length > ROWS ? ROWS - 1 : rows.length;
     ctx.font = `600 35px ${HAND}`;
     rows.slice(0, shown).forEach((card, i) => {

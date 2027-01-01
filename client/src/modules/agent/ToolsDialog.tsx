@@ -46,7 +46,7 @@ export function ToolsDialog({
 
   const { connections, setOpen } = useConnections();
   const more = APPS.filter(
-    ({ slug, only }) => !only && !connections?.some((c) => c.slug === slug),
+    ({ slug }) => !connections?.some((c) => c.slug === slug),
   );
 
   const dialog = useRef<HTMLDialogElement>(null);
@@ -120,43 +120,41 @@ export function ToolsDialog({
               </p>
             </div>
           </div>
-          {!app.only && (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setOpen(true)} // opens on top, so unsaved switches stay
-              className={`relative flex shrink-0 cursor-pointer items-center gap-3 rounded-xl bg-white py-2 pr-3 pl-4 text-left shadow-md shadow-black/10 transition-colors hover:bg-neutral-100 ${ring}`}
-            >
-              <span>
-                <span className="block text-[13px] leading-tight font-semibold">
-                  Connect more apps
-                </span>
-                <span className="block text-xs text-neutral-600">
-                  Give {agent.name} more access
-                </span>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)} // opens on top, so unsaved switches stay
+            className={`relative flex shrink-0 cursor-pointer items-center gap-3 rounded-xl bg-white py-2 pr-3 pl-4 text-left shadow-md shadow-black/10 transition-colors hover:bg-neutral-100 ${ring}`}
+          >
+            <span>
+              <span className="block text-[13px] leading-tight font-semibold">
+                Connect more apps
               </span>
-              <span className="hidden items-center sm:flex" aria-hidden="true">
-                {more.slice(0, 3).map((other) => (
-                  <span
-                    key={other.slug}
-                    className="-ml-1.5 grid size-8 place-items-center rounded-full border border-neutral-300 bg-white first:ml-0"
-                  >
-                    <Image
-                      src={logoOf(other)}
-                      alt=""
-                      width={16}
-                      height={16}
-                      unoptimized
-                      className="size-4 object-contain"
-                    />
-                  </span>
-                ))}
-                <span className="-ml-1.5 grid size-8 place-items-center rounded-full bg-neutral-900 text-white">
-                  <Plus className="size-4" />
-                </span>
+              <span className="block text-xs text-neutral-600">
+                Give {agent.name} more access
               </span>
-            </button>
-          )}
+            </span>
+            <span className="hidden items-center sm:flex" aria-hidden="true">
+              {more.slice(0, 3).map((other) => (
+                <span
+                  key={other.slug}
+                  className="-ml-1.5 grid size-8 place-items-center rounded-full border border-neutral-300 bg-white first:ml-0"
+                >
+                  <Image
+                    src={logoOf(other)}
+                    alt=""
+                    width={16}
+                    height={16}
+                    unoptimized
+                    className="size-4 object-contain"
+                  />
+                </span>
+              ))}
+              <span className="-ml-1.5 grid size-8 place-items-center rounded-full bg-neutral-900 text-white">
+                <Plus className="size-4" />
+              </span>
+            </span>
+          </button>
           <button
             type="button"
             aria-label="Close"

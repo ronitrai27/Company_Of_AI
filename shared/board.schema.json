@@ -6,12 +6,12 @@
   "$defs": {
     "Board": {
       "type": "array",
-      "description": "What GET /api/board sends as the event `board`: every open card and the newest done ones, oldest first. Cancelled cards are left out. All of it comes again after each change (server-sent events)",
+      "description": "What GET /api/board sends as the event `board`: every card that is not cancelled, oldest first, and all of it again after each change (server-sent events)",
       "items": { "$ref": "#/$defs/Card" }
     },
     "Card": {
       "type": "object",
-      "required": ["id", "title", "goal", "doneWhen", "deadline", "status", "reason", "owner", "forRole", "madeBy", "createdAt", "statusAt", "seen"],
+      "required": ["id", "title", "goal", "doneWhen", "deadline", "status", "reason", "owner", "forRole", "madeBy", "createdAt"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
         "title": { "type": "string" },
@@ -19,13 +19,11 @@
         "doneWhen": { "$ref": "#/$defs/DoneWhen" },
         "deadline": { "type": ["number", "null"], "description": "Milliseconds since 1970, like createdAt" },
         "status": { "$ref": "#/$defs/CardStatus" },
-        "reason": { "type": ["string", "null"], "description": "Why it is blocked or failed, or how far it is" },
+        "reason": { "type": ["string", "null"] },
         "owner": { "type": ["string", "null"], "description": "Name of the agent on it. null: it waits for one, and only a card that is ready can" },
         "forRole": { "type": "string", "description": "Which kind of agent fits. Can be empty" },
         "madeBy": { "type": ["string", "null"] },
-        "createdAt": { "type": "number" },
-        "statusAt": { "type": "number", "description": "Since when it has this status. Of a done card: when it was finished" },
-        "seen": { "type": "boolean", "description": "Of a done card: the founder has looked at it. The blue badge counts the others. POST /api/board/seen sets it for all of them" }
+        "createdAt": { "type": "number" }
       }
     },
     "AddCard": {

@@ -15,7 +15,6 @@ class Agent(BaseModel):
     role: str = Field(min_length=1, max_length=60)
     voice: str = Field(pattern=r"^[a-z0-9_]{1,60}$")
     man: bool  # some languages have other words for a man and a woman
-    model: str = Field(pattern=r"^[a-z0-9.-]{1,60}$")  # the one of the agent's page: it talks and it works with the same
 
 
 class Wish(BaseModel):

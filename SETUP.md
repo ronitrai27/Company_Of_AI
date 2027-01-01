@@ -1,13 +1,6 @@
 # Setup
 
-**One command starts the whole office.** Pick the one you need:
-
-| You want to | Command | What it starts |
-|---|---|---|
-| Use Aikya | `docker compose up` | All six services, with the web app |
-| Change the code | `docker compose watch policy worker voice` | Five services that restart when you save. You run the web app yourself with `pnpm dev`: [how](#change-the-code) |
-
-Both also set up the database. This page says what that command starts, what each part does, and which keys switch on what.
+**One command starts the whole office.** This page says what that command starts, what each part does, and which keys switch on what.
 
 [Start](#start) · [What starts](#what-starts) · [Keys](#keys) · [Every day](#every-day) · [Change the code](#change-the-code) · [Something is wrong](#something-is-wrong)
 
@@ -41,7 +34,8 @@ They start in this order, each one when the ones it needs are ready:
 
 ```
 db ──► migrate ──┬──► web
-                 └──► policy ──┬──► voice
+                 ├──► voice
+                 └──► policy ──┐
 temporal ──────────────────────┴──► worker
 ```
 
@@ -49,7 +43,7 @@ And this is how they work together when you ask an agent for something:
 
 ```
 you ──► web ──► db ◄── worker ──► policy ──► your apps, web search
- │               ▲        │         (voice asks it too: is there money?)
+ │               ▲        │
  └──► voice ─────┘        └──► temporal   "step 3 is done, step 4 is next"
 ```
 
@@ -63,9 +57,9 @@ The office opens without any key. Each key switches something on. Put them in a 
 
 | Key | Switches on | Get it at |
 |---|---|---|
-| `OPENAI_API_KEY` | The agents can think, also on a call. Without it they answer that it is missing, and nobody can be called | [platform.openai.com](https://platform.openai.com) |
+| `OPENAI_API_KEY` | The agents can think. Without it they answer that it is missing | [platform.openai.com](https://platform.openai.com) |
 | `COMPOSIO_API_KEY` | Connecting your apps: Gmail, Notion, Google Docs and more | [platform.composio.dev](https://platform.composio.dev) |
-| `SARVAM_API_KEY` | Voices: calling an agent (together with `OPENAI_API_KEY`), and hearing a voice before you choose it | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
+| `SARVAM_API_KEY` | Voices: calling an agent, and hearing a voice before you choose it | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
 | `TAVILY_API_KEY` | Searching the web and the news | [tavily.com](https://tavily.com) |
 | `FIRECRAWL_API_KEY` | Reading web pages. Also the backup for search | [firecrawl.dev](https://www.firecrawl.dev) |
 | `SERPAPI_API_KEY` | Searching patents | [serpapi.com](https://serpapi.com) |
@@ -94,32 +88,18 @@ Run `docker compose up -d` after a change, so the services read it. The file is 
 
 ## Change the code
 
-Two terminals. The first starts `policy`, `worker` and `voice`, and with them `db`, `temporal` and `migrate`. That is everything but the web app. It restarts a service by itself when you save its code:
+Working on the web app? Start everything else in Docker, and the web app yourself, so it reloads when you save:
 
 ```bash
-docker compose watch policy worker voice
-```
-
-The second runs the web app, which reloads when you save:
-
-```bash
+docker compose up -d --build worker voice
 cd client
 pnpm install
 pnpm dev
 ```
 
-If the `web` service still runs, stop it first (`docker compose stop web`): both use port 3000. `pnpm dev` needs a `.env`, see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-for-development).
+`worker` and `voice` bring the services they need with them. If the `web` service still runs, stop it first (`docker compose stop web`): both use port 3000. `pnpm dev` needs a `.env`, see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-for-development).
 
-What happens when you save:
-
-| You changed | What restarts |
-|---|---|
-| Python in `agent/agents`, `infra/workers` or `agent/voice` | That service, in seconds. Work that was running goes on; a call that was open ends |
-| Rust in `server/policy`, or a contract in `shared/` | Policy is compiled again first, which takes longer. The old one keeps working until the new one is ready |
-| `.env` | Nothing by itself. Run `docker compose up -d` with the names of the services again |
-| A new file in `db/` | Nothing by itself, because an applied migration can't be edited any more. When it is finished: `docker compose up migrate` |
-
-Ctrl+C only stops the restarts: the services keep running, and `docker compose stop` stops them. Your data stays. To see what they say: `docker compose logs -f worker`. To run them in the background without the restarts: `docker compose up -d --build policy worker voice`.
+Changed the code of the worker, policy or voice? Run the first line again.
 
 | Part | Read |
 |---|---|
@@ -141,7 +121,7 @@ To run it day and night on your own domain with HTTPS, see [Run it on a server](
 | The same for 8090 | Set `POLICY_PORT` in the same way |
 | The same for another port | Another program uses it. Stop that program and start again |
 | An agent says a key is missing | Add it to `.env`, then `docker compose up -d` |
-| "Hey ROX" does nothing | Use Chrome, allow the microphone, and look for the green dot on the mic below the office. No mic there? `SARVAM_API_KEY` or `OPENAI_API_KEY` is missing |
+| "Hey ROX" does nothing | Use Chrome, allow the microphone, and look for the green dot on the mic below the office. No mic there? `SARVAM_API_KEY` is missing |
 | A service keeps restarting | `docker compose logs` with its name says why |
 
 Still stuck? [Open an issue](https://github.com/ronitrai27/Company_Of_AI/issues) with the output of `docker compose ps` and the last lines of the logs. Look through them first, and take out anything private.

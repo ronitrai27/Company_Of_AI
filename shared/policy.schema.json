@@ -49,28 +49,14 @@
         "most_out": { "type": "integer", "minimum": 0 }
       }
     },
-    "TalkReserve": {
-      "description": "POST /v1/talk/reserve: before every thought of an agent on a voice call, which has no run. Settled with /v1/model/settle, without a run_id",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["call_id", "tenant_id", "agent_id", "model", "most_in", "most_out"],
-      "properties": {
-        "call_id": { "type": "string", "format": "uuid", "description": "New for every try, because every try is a new bill" },
-        "tenant_id": { "type": "string", "format": "uuid" },
-        "agent_id": { "type": "string", "format": "uuid" },
-        "model": { "type": "string", "description": "A name from shared/models.json" },
-        "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
-        "most_out": { "type": "integer", "minimum": 0 }
-      }
-    },
     "ModelSettle": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["call_id", "tenant_id", "tokens_in", "tokens_out"],
+      "required": ["call_id", "tenant_id", "run_id", "tokens_in", "tokens_out"],
       "properties": {
         "call_id": { "type": "string", "format": "uuid", "description": "The one that was reserved. Settling twice changes nothing" },
         "tenant_id": { "type": "string", "format": "uuid" },
-        "run_id": { "type": "string", "format": "uuid", "description": "Left out for a thought on a voice call" },
+        "run_id": { "type": "string", "format": "uuid" },
         "tokens_in": { "type": "integer", "minimum": 0, "description": "All of them, with cached and cache_write inside. All zero: the call failed and costs nothing" },
         "cached": { "type": "integer", "minimum": 0, "default": 0 },
         "cache_write": { "type": "integer", "minimum": 0, "default": 0 },

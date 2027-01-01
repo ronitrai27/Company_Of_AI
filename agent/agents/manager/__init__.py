@@ -2,6 +2,5 @@
 
 from .agent import Manager
 from .card import Card, Cards
-from .history import Days
 
-__all__ = ["Card", "Cards", "Days", "Manager"]
+__all__ = ["Card", "Cards", "Manager"]

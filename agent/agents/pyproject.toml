@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 # The files sit directly in agent/agents/ and are imported as `agent_runtime`. shared/tools.json is read
 # from the repo, so install it with --editable.
 [tool.setuptools]
-packages = ["agent_runtime", "agent_runtime.manager", "agent_runtime.researcher", "agent_runtime.shared", "agent_runtime.shared.tools"]
+packages = ["agent_runtime", "agent_runtime.manager", "agent_runtime.shared", "agent_runtime.shared.tools"]
 package-dir = { agent_runtime = "." }
 
 [tool.ruff]

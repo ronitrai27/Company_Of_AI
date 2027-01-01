@@ -35,9 +35,9 @@ class Step:
         self.title, self.status, self.ended = title or self.title, status, now()
 
     def count(self, usage: Any) -> None:
-        """What the model says it took."""
+        """What a model says it took (`usage` of an OpenAI-shaped answer)."""
         if usage:
-            self.tokens_in, self.tokens_out = usage.input_tokens, usage.output_tokens
+            self.tokens_in, self.tokens_out = usage.prompt_tokens, usage.completion_tokens
 
 
 class Trace:

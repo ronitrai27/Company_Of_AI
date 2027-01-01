@@ -25,7 +25,6 @@ from langchain_openai.chat_models.base import OpenAIResponsesServerError, OpenAI
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, BadRequestError
 
 from .live import SILENT, Live
-from .run import NoInternet
 from .tools.policy import Caller, NotDone, Policy
 
 MODEL = "gpt-6-luna"
@@ -58,11 +57,6 @@ class Choice:
     @property
     def sure(self) -> float:
         return self.probabilities.get(self.value, 0.0)
-
-
-def choice(name: str, ask: str, choices: dict[str, str]) -> dict[str, Any]:
-    """A question for `judge`: one of these, with what each means."""
-    return {"type": "choice", "name": name, "instructions": ask, "choices": [{"value": v, "description": d} for v, d in choices.items()]}
 
 
 class Brain:
@@ -174,12 +168,7 @@ class Brain:
                     raise MayNotThink(why) from error
                 if attempt == TRIES or error.status_code not in (408, 409, 429) and error.status_code < 500:
                     raise
-            except (APIConnectionError, httpx.TransportError) as error:
-                if never_left(error):  # no internet: nothing was asked, so nothing is paid
-                    await self.policy.settle(at, bill)
-                if attempt == TRIES:
-                    raise NoInternet(str(error)) from error
-            except (OpenAIResponsesServerError, OpenAIStreamServerError):  # cut off in the middle. It may have been made, so the reserved money stays counted
+            except (APIConnectionError, httpx.TransportError, OpenAIResponsesServerError, OpenAIStreamServerError):  # also a timeout, or cut off in the middle. It may have been made, so the reserved money stays counted
                 if attempt == TRIES:
                     raise
             else:
@@ -193,11 +182,6 @@ def thought_in(part: AIMessageChunk) -> str:
     """The piece of the reasoning summary in this piece of the stream. A new paragraph starts on its own line."""
     blocks = [b for b in part.content if isinstance(b, dict) and b.get("type") == "reasoning"] if isinstance(part.content, list) else []
     return "".join(("\n\n" if s.get("index", 0) and not s.get("text") else "") + (s.get("text") or "") for b in blocks for s in b.get("summary") or [])
-
-
-def never_left(error: Exception) -> bool:
-    """The connection was never made. After a timeout or a cut in the middle we can't know, so that stays counted."""
-    return isinstance(error, httpx.ConnectError | httpx.ConnectTimeout) or isinstance(error.__cause__, httpx.ConnectError | httpx.ConnectTimeout)
 
 
 def final_no(error: APIStatusError) -> str:

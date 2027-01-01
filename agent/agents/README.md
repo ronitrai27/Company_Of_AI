@@ -4,8 +4,7 @@ The agents. **One folder per agent, and `shared/` for everything they have in co
 
 | Folder or file | What is in it |
 |---|---|
-| `manager/` | The Manager |
-| `researcher/` | The Researcher. It plans a research today, and does not search yet |
+| `manager/` | The Manager. The only agent that works today |
 | `shared/` | Used by every agent: `brain.py` (every model call, word by word), `live.py` (how words get out), `tools/` (Gmail, Notion, Google Docs, web), `loop.py` (working with tools), `run.py` (what the worker and an agent tell each other) |
 | `team.py` | Which agent does the work of which role |
 
@@ -42,27 +41,6 @@ message -> route -> answer     from the chat, the company and the whiteboard. No
 
 An agent has no access to the database. `infra/workers/context.py` puts together what it has to know, and saves the card.
 It also keeps nothing in memory: every step is built again from the saved ones, so a crash loses nothing.
-
-## The Researcher
-
-| File | What it does |
-|---|---|
-| `agent.py` | Talks, and starts a research with `start_research`. Start reading here |
-| `graph.py` | The research: a LangGraph with one node per step. Scope, Split, Next |
-| `case.py` | The case file: goal and questions, and the code that repairs what a model gets wrong |
-| `prompts.py` | Every word the model is told |
-
-```
-message -> answer, or ask back
-        -> start_research(title, task) -> a run of its own in the background, and it is free to talk
-card for the Researcher ----------------^ (db/0022_research.sql, started by the dispatcher)
-
-that run:  scope -> split -> next -> the plan
-```
-
-- Each node is one step of the worker. After a crash `graph.step` rebuilds the state from the saved steps and does the next node only.
-- Scope asks the Decision API what kind of research it is, while the model writes the goal. In neutral mode one small question is not split.
-- Neutral or deep is chosen on the Researcher's page. A run keeps the mode it started with.
 
 ## A new agent
 

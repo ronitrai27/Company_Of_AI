@@ -11,7 +11,6 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from ..shared.run import Run, ToolCall
-from .history import Days
 from .prompts import ROLES
 
 ADD_CARD = "add_card"
@@ -29,9 +28,6 @@ class Card(BaseModel):
 class Cards(Protocol):
     async def add(self, run: Run, call_id: UUID, card: Card) -> None:
         """Saves it on the whiteboard. A second time with the same call_id changes nothing."""
-
-    async def look(self, run: Run, days: Days) -> str:
-        """The cards that were done or added in these days."""
 
 
 def schema() -> dict[str, Any]:

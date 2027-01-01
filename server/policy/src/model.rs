@@ -58,8 +58,7 @@ pub struct Reserve {
 pub struct Settle {
     pub call_id: Uuid,
     pub tenant_id: Uuid,
-    /// None: it was a thought on a voice call (`talk.rs`).
-    pub run_id: Option<Uuid>,
+    pub run_id: Uuid,
     /// All of it, with the two below included.
     pub tokens_in: u32,
     #[serde(default)]
@@ -79,18 +78,13 @@ fn price(model: &str) -> Result<&'static Price, Error> {
     PRICES.get(model).ok_or_else(|| Error::BadRequest(format!("{model} is not in shared/models.json, so we don't know its price")))
 }
 
-/// The most one model call can cost.
-pub fn most_usd(model: &str, most_in: u32, most_out: u32) -> Result<f64, Error> {
-    let price = price(model)?;
-    if most_in > MOST_TOKENS_IN {
+pub async fn reserve(pool: &PgPool, ask: &Reserve) -> Result<Cost, Error> {
+    let price = price(&ask.model)?;
+    if ask.most_in > MOST_TOKENS_IN {
         return Err(Error::BadRequest(format!("too long: a model gets at most {MOST_TOKENS_IN} tokens")));
     }
     // Everything could be written to the cache, which costs a little more than reading it normally
-    Ok((f64::from(most_in) * price.r#in.max(price.cache_write) + f64::from(most_out) * price.out) / 1e6)
-}
-
-pub async fn reserve(pool: &PgPool, ask: &Reserve) -> Result<Cost, Error> {
-    let usd = most_usd(&ask.model, ask.most_in, ask.most_out)?;
+    let usd = (f64::from(ask.most_in) * price.r#in.max(price.cache_write) + f64::from(ask.most_out) * price.out) / 1e6;
     let call = Call {
         call_id: ask.call_id,
         tenant_id: ask.tenant_id,
@@ -131,7 +125,7 @@ pub async fn reserve(pool: &PgPool, ask: &Reserve) -> Result<Cost, Error> {
 pub async fn settle(pool: &PgPool, done: &Settle) -> Result<Cost, Error> {
     let mut tx = db::as_tenant(pool, done.tenant_id).await?;
     let row = sqlx::query!(
-        "SELECT name, usd::float8 AS \"usd!\", reserved FROM usage WHERE id = $1 AND run_id IS NOT DISTINCT FROM $2 AND kind = 'model' FOR UPDATE",
+        "SELECT name, usd::float8 AS \"usd!\", reserved FROM usage WHERE id = $1 AND run_id = $2 AND kind = 'model' FOR UPDATE",
         done.call_id,
         done.run_id
     )

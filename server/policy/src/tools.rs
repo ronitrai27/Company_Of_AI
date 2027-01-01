@@ -59,11 +59,6 @@ impl Tool {
             Roles::Only(roles) => roles.iter().any(|r| r.eq_ignore_ascii_case(role)),
         }
     }
-
-    /// Its app belongs to one role alone, such as Reddit to the Researcher.
-    pub fn is_own_app(&self) -> bool {
-        self.app.is_some() && matches!(&self.roles, Roles::Only(roles) if roles.len() == 1)
-    }
 }
 
 pub type Tools = HashMap<String, Tool>;

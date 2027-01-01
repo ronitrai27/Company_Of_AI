@@ -13,7 +13,6 @@ import { LayoffDialog } from "./LayoffDialog";
 import {
   type AgentSettings,
   cleanName,
-  DEPTHS,
   INSTRUCTIONS_MAX,
   MODELS,
   NAME_MAX,
@@ -188,36 +187,6 @@ export function AgentSheet({
             )}
           </Section>
         </div>
-
-        {agent.job === "Researcher" && (
-          <fieldset className="py-3">
-            <legend className="float-left mb-1.5 w-full text-[13px] font-medium text-neutral-900">
-              Research mode
-            </legend>
-            <div className="clear-both grid grid-cols-2 gap-1 rounded-md border border-neutral-300 bg-neutral-50 p-1">
-              {DEPTHS.map((d) => (
-                <label
-                  key={d.id}
-                  className="group relative cursor-pointer rounded px-3 py-1.5 transition-colors hover:bg-neutral-100 has-checked:bg-neutral-900 has-focus-visible:ring-2 has-focus-visible:ring-neutral-900 has-focus-visible:ring-offset-2"
-                >
-                  <input
-                    type="radio"
-                    name="depth"
-                    checked={form.depth === d.id}
-                    onChange={() => change({ depth: d.id })}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                  <span className="block text-[13px] font-medium text-neutral-900 group-has-checked:text-white">
-                    {d.name}
-                  </span>
-                  <span className="block text-xs text-neutral-600 group-has-checked:text-neutral-300">
-                    {d.note}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
 
         <Section title="System instructions">
           {(id) => (

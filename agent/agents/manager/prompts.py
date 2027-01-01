@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from ..shared.loop import LOOK_AT_TASKS
 from ..shared.run import Run
 from ..shared.tools import GOOD_FOR
 
@@ -23,14 +22,13 @@ You have done nothing for this message yet, so never say that you did, and never
 {apps}
 Now it is {now}.{company}{wishes}
 
+THE WHITEBOARD:
 {board}"""
 
 ANSWER = f"""Answer now.
 - It is one conversation: the last message can be about what was said EARLIER. "In detail", "why?" or "and the other one?" mean what you said last, so go on from there.
 - As long as the question needs: one to three sentences for small talk or a fact. When the founder asks what you can do, for details, or for an overview, give a full answer with a list, with examples from this company and its whiteboard.
 - How far a task is, is what the whiteboard says: that is the answer, also when it only says that nobody has started.
-- How many tasks were done in a time is in HOW MANY TASKS: take the number from there and name the tasks. For a time that is not there, reply only {LOOK}.
-- A task needs the founder's OK only when its line says so. If none does, say that none does.
 - If the answer is not in the chat, the company or the whiteboard, and a connected app or the web could have it, reply only {LOOK}.
 - Only when you really can't tell what is meant, also not from what was said earlier, ask the one question you need."""
 
@@ -41,11 +39,11 @@ QUICK = """You are {name}, the manager of a startup. Do this small job for the f
 - You have at most {calls} calls. Look things up at the same time when you can.
 - {apps}
 - For a question about the state of things, look at the real thing and compare. Say clearly what is there, what is missing and what is not finished.
-- Tasks of a time that is not below: {look_at_tasks}.
 - Never ask "shall I send it?" in words. Make the call: if the founder has to accept it, they get a card for that by themselves.
 - Only a call that answered DONE has happened. If a call FAILED, say what is not done and why.
 When you are finished, tell the founder what came out. {style} First what matters most, and no longer than it has to be. Now it is {now}.{wishes}
 
+THE WHITEBOARD, the truth about who did what:
 {board}"""
 ONE_ACTION = f"You may do ONE action that changes something. If the job needs two or more, such as two drafts, do none of them and answer only {TOO_BIG}: then it becomes a card."
 ONLY_LOOK = "It is a question, so you only look. You can't change anything, and you don't have to."
@@ -66,6 +64,9 @@ ROLES = {
     "Researcher": "research: markets, competitors, papers, patents, and writing down what was found",
     "GTM": "sales and marketing: leads, customers, outreach, replies, CRM",
     "Product manager": "product: feedback, requirements, roadmap",
+    "Engineer": "engineering: code, scripts, repos, builds, and the sandbox they run in",
+    "Customer success": "customer success: onboarding, support replies, follow-ups",
+    "Finance": "finance: costs, invoices, budgets, what a decision costs",
 }
 
 
@@ -88,15 +89,7 @@ def apps(run: Run) -> str:
 
 
 def board(run: Run) -> str:
-    """The only truth about who does what, and what was done when."""
-    def lines(of: list[str], none: str) -> str:
-        return "\n".join(f"- {line}" for line in of) or none
-
-    return (
-        f"THE WHITEBOARD, the truth about who does what. Every task that is not done:\n{lines(run.board, 'Empty: nothing is open.')}\n\n"
-        f"HOW MANY TASKS, counted for you:\n{lines(run.counts, 'Not known.')}\n\n"
-        f"DONE TASKS, they have left the whiteboard. The last one first:\n{lines(run.done, 'None in the last weeks.')}"
-    )
+    return "\n".join(f"- {line}" for line in run.board) or "Empty."
 
 
 def wishes(run: Run) -> str:
@@ -113,7 +106,7 @@ def talk(run: Run) -> list[tuple[str, str]]:
 def quick(run: Run, looks_only: bool, calls: int) -> str:
     limit = ONLY_LOOK if looks_only else ONE_ACTION
     earlier = "\n\nEARLIER IN THIS CHAT:\n" + "\n".join(run.chat[-6:]) if run.chat else ""
-    return QUICK.format(name=run.name, look_at_tasks=LOOK_AT_TASKS, style=STYLE, limit=limit, calls=calls, apps=apps(run), now=now(run), wishes=wishes(run), board=board(run)) + earlier
+    return QUICK.format(name=run.name, style=STYLE, limit=limit, calls=calls, apps=apps(run), now=now(run), wishes=wishes(run), board=board(run)) + earlier
 
 
 def write_card(run: Run, found: str) -> list[tuple[str, str]]:

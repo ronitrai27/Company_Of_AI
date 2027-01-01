@@ -1,5 +1,5 @@
 // The whiteboard, opened large: every card, closed until you want its details. On the wall there is only the name and the
-// progress. Done cards have left the wall and have their own list here.
+// progress.
 import {
   CalendarClock,
   Check,
@@ -8,9 +8,9 @@ import {
   User,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Picture } from "@/modules/shell/Picture";
-import { alertsOf, doneOf, openOf, progressOf, STATUS } from "./progress";
+import { inOrder, progressOf, STATUS } from "./progress";
 import { useBoard } from "./store";
 import type { Card } from "./types";
 
@@ -33,31 +33,10 @@ const DAY = new Intl.DateTimeFormat("en-IN", {
 const isLate = ({ deadline, status }: Card) =>
   deadline !== null && status !== "done" && deadline < Date.now();
 
-type List = "open" | "done";
-const EMPTY = {
-  open: "Nothing is open. Tell the Manager what you need, and it goes up here.",
-  done: "Nothing is done yet. Finished tasks are kept here.",
-};
-
-export function BoardDialog({
-  first = "open",
-  onClose,
-}: {
-  first?: List;
-  onClose: () => void;
-}) {
-  const all = useBoard((s) => s.cards) ?? [];
-  const [list, setList] = useState<List>(first);
-  const lists = { open: openOf(all), done: doneOf(all) };
-  const cards = lists[list];
-  const alerts = alertsOf(all);
-  const late = lists.open.filter(isLate).length;
-
-  // you look at the done ones now, so they are no news any more
-  const news = list === "done" && alerts.done > 0;
-  useEffect(() => {
-    if (news) fetch("/api/board/seen", { method: "POST" }).catch(() => {});
-  }, [news]);
+export function BoardDialog({ onClose }: { onClose: () => void }) {
+  const cards = inOrder(useBoard((s) => s.cards) ?? []);
+  const done = cards.filter((c) => c.status === "done").length;
+  const late = cards.filter(isLate).length;
 
   // showModal gives us the dimmed page behind, Escape, and the focus staying inside
   const dialog = useRef<HTMLDialogElement>(null);
@@ -98,43 +77,16 @@ export function BoardDialog({
                   Whiteboard
                 </h2>
                 <p className="mt-0.5 text-sm text-neutral-600 tabular-nums">
-                  {lists.open.length} open
-                  {alerts.waiting > 0 && (
-                    <span className="text-amber-800">
-                      {" "}
-                      · {alerts.waiting} for your OK
-                    </span>
-                  )}
-                  {alerts.failed > 0 && (
-                    <span className="text-red-700">
-                      {" "}
-                      · {alerts.failed} with a problem
-                    </span>
-                  )}
+                  {cards.length
+                    ? `${done} of ${cards.length} done`
+                    : "No tasks yet"}
                   {late > 0 && (
                     <span className="text-red-700"> · {late} late</span>
                   )}
                 </p>
               </div>
             </div>
-            <div className="mt-3 flex gap-5">
-              {(["open", "done"] as const).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={list === name}
-                  onClick={() => setList(name)}
-                  className={`flex cursor-pointer items-center gap-1.5 border-b-2 pb-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 ${list === name ? "border-neutral-900 text-neutral-900" : "border-transparent text-neutral-600 hover:text-neutral-900"}`}
-                >
-                  {name === "open" ? "To do" : "Done"}
-                  {name === "done" && alerts.done > 0 && (
-                    <span className="size-2 rounded-full bg-blue-600">
-                      <span className="sr-only">new</span>
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+            <Bar part={cards.length ? done / cards.length : 0} thick />
           </div>
           <button
             type="button"
@@ -155,7 +107,7 @@ export function BoardDialog({
           </ul>
         ) : (
           <p className="m-auto max-w-72 p-6 text-center text-sm text-balance text-neutral-600">
-            {EMPTY[list]}
+            Tell the Manager what you need, and it goes up here.
           </p>
         )}
       </div>
@@ -163,11 +115,11 @@ export function BoardDialog({
   );
 }
 
-function Bar({ part }: { part: number }) {
+function Bar({ part, thick }: { part: number; thick?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="h-1.5 w-20 overflow-hidden rounded-full bg-neutral-200"
+      className={`overflow-hidden rounded-full bg-neutral-200 ${thick ? "mt-5 h-2" : "h-1.5 w-20"}`}
     >
       <div
         className="h-full rounded-full bg-emerald-500 transition-[width] duration-500 motion-reduce:transition-none"
@@ -194,13 +146,7 @@ function CardRow({ card }: { card: Card }) {
                 {owner ??
                   (forRole ? `Nobody yet, fits ${forRole}` : "Nobody yet")}
               </span>
-              {status === "done" && (
-                <span className="flex items-center gap-1.5">
-                  <Check className="size-3.5" aria-hidden="true" />
-                  Finished {DAY.format(card.statusAt)}
-                </span>
-              )}
-              {deadline && status !== "done" && (
+              {deadline && (
                 <span
                   className={`flex items-center gap-1.5 ${isLate(card) ? "text-red-700" : ""}`}
                 >
@@ -208,12 +154,10 @@ function CardRow({ card }: { card: Card }) {
                   Due {DAY.format(deadline)}
                 </span>
               )}
-              {status !== "done" && (
-                <span className="flex items-center gap-2 tabular-nums">
-                  <Bar part={part} />
-                  {Math.round(part * 100)}%
-                </span>
-              )}
+              <span className="flex items-center gap-2 tabular-nums">
+                <Bar part={part} />
+                {Math.round(part * 100)}%
+              </span>
             </div>
           </div>
           <span
@@ -229,13 +173,7 @@ function CardRow({ card }: { card: Card }) {
           </span>
         </summary>
         <div className="space-y-4 border-t border-neutral-300 p-4 text-sm leading-relaxed">
-          {reason && (
-            <p
-              className={`wrap-anywhere ${status === "in_progress" ? "" : "text-red-700"}`}
-            >
-              {reason}
-            </p>
-          )}
+          {reason && <p className="wrap-anywhere text-red-700">{reason}</p>}
           <section>
             <h4 className="text-xs font-medium text-neutral-600">Goal</h4>
             <p className="mt-1 wrap-anywhere whitespace-pre-line">{goal}</p>

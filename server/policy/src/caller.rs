@@ -25,13 +25,6 @@ pub struct Caller {
     pub agent: Agent,
 }
 
-impl Caller {
-    /// An agent that only talks. It has no run, no card and no chat here.
-    pub fn on_a_call(agent_id: Uuid, version: i32, agent: Agent) -> Self {
-        Self { run_id: Uuid::nil(), agent_id, version: Some(version), card_id: None, session_id: None, read_private: false, agent }
-    }
-}
-
 pub async fn find(tx: &mut Tx, call: &Call, tool: Option<&Tool>) -> Result<Caller, Error> {
     let app = tool.and_then(|t| t.app.clone()).unwrap_or_default();
     sqlx::query!(

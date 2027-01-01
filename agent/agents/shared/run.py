@@ -61,18 +61,13 @@ class Run:
     task: str
     steps: list[PastStep]
     name: str = ""
-    kind: str = "chat"  # chat: somebody waits for the answer. background: it has time
-    depth: str = "neutral"  # or deep: how much a research looks at. Only the Researcher has it
     model: str = ""  # what the founder chose on the agent's page. Empty: the default
     wishes: str = ""  # the instructions the founder wrote there
     apps: dict[str, list[str]] = field(default_factory=dict)  # app -> the tools that are on, see tools/__init__.py
     linked: dict[str, str] | None = None  # app -> connected or expired, looked up for every message. None: not known
     asked_at: datetime = datetime(2026, 1, 1, tzinfo=UTC)  # in the founder's time zone. Never "now": a step may be done again
     chat: list[str] = field(default_factory=list)  # what was said before in this chat, oldest first
-    board: list[str] = field(default_factory=list)  # the whiteboard, one line per open card
-    done: list[str] = field(default_factory=list)  # finished cards, which have left the whiteboard. The last one first
-    counts: list[str] = field(default_factory=list)  # how many were done and added per period, counted by the database
-    work: list[str] = field(default_factory=list)  # what this agent did in the background, the newest first
+    board: list[str] = field(default_factory=list)  # the whiteboard, one line per card
     company: str = ""  # what the founder told us about the company
 
 
@@ -100,10 +95,6 @@ class Waits(Exception):
 
 class MayNotGoOn(Exception):
     """server/policy said no before a model call: paused, laid off, or no money left. The run ends with this reason."""
-
-
-class NoInternet(Exception):
-    """The model can't be reached. Work in the background waits until it is back (infra/workers/workflow.py)."""
 
 
 class Agent(Protocol):

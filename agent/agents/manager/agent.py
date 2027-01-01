@@ -13,21 +13,20 @@ says so (`first`). A wrong guess costs a few hundred tokens and no time.
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Coroutine
 from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
-from pydantic import ValidationError
-
 from ..shared import loop
 from ..shared.brain import LOW, Brain, MayNotThink
-from ..shared.live import SILENT, Held, Live, quiet, stop
-from ..shared.run import Decision, MayNotGoOn, Place, Run, ToolCall, ToolFailed, ToolResult
+from ..shared.live import SILENT, Held, Live
+from ..shared.run import Decision, MayNotGoOn, Place, Run, ToolCall, ToolResult
 from ..shared.tools import Caller, Policy, usable
 from . import card as cards
-from . import history, prompts
+from . import prompts
 from .card import ADD_CARD, Card, Cards
 from .route import Way, route
 
@@ -54,11 +53,6 @@ class Manager:
         return Decision(summary, tools, answer, notes, at.spent.tokens_in, at.spent.tokens_out, at.spent.tokens_thinking, at.spent.usd)
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
-        if tool == loop.LOOK_AT_TASKS:
-            try:
-                return ToolResult(await self.whiteboard.look(run, history.Days.model_validate(input)))
-            except ValidationError as error:
-                raise ToolFailed("FAILED: write both days as 2026-01-31") from error
         if tool != ADD_CARD:
             return await loop.use(self.policy, run, tool, input, at)
         card = Card.model_validate(input)
@@ -111,7 +105,7 @@ class Manager:
 
     async def quick(self, run: Run, at: Caller, apps: list[str], looks_only: bool, live: Live) -> Next:
         used = loop.tools_used(run)
-        tools: list[Any] = [history.tool()] + [
+        tools = [
             tool for name, tool in loop.tools_of(self.policy, run, at).items()
             if loop.app_of(name) in apps and (loop.only_reads(name) or not looks_only)
         ]  # fmt: skip
@@ -148,3 +142,16 @@ class Manager:
         lost = [str((s.input or {}).get("title")) for s in steps if s.status != "done"]
         return cards.tell(saved, lost, missing)
 
+
+def quiet[T](work: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
+    """Starts it now. When it fails and nobody waits for it any more, that is no news."""
+    task = asyncio.create_task(work)
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())
+    return task
+
+
+async def stop(*tasks: asyncio.Task[Any]) -> None:
+    """A model call that is cut off here stays counted with the most it could cost (server/policy/src/model.rs)."""
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)

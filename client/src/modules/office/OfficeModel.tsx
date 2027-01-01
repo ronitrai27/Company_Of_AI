@@ -11,7 +11,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { type Group, type MeshBasicMaterial, PlaneGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useBoard } from "@/modules/board/store";
-import { BoardBadges } from "./BoardBadges";
 import { useBakedMeshes, useCutaway } from "./baked";
 import { Clock } from "./Clock";
 import { useHover } from "./hover";
@@ -76,12 +75,9 @@ const idOf = (name: string) => OBJECTS[name]?.id;
 
 export function OfficeModel({
   onSelect,
-  onBoard,
   labels = true,
 }: {
   onSelect: (id: string) => void;
-  /** A badge of the whiteboard was clicked. It has to stay the same function between renders. */
-  onBoard: (list: "open" | "done") => void;
   labels?: boolean;
 }) {
   const { scene } = useGLTF(URL);
@@ -130,9 +126,6 @@ export function OfficeModel({
               hot={hot === o.id}
             />
           ),
-      )}
-      {labels && (
-        <BoardBadges at={[-1.75, 2.74, WALL_Z + 0.1]} onOpen={onBoard} />
       )}
       <Boards />
       <DoorExtras wiggle={lockWiggle} />

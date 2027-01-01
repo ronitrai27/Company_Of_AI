@@ -1,10 +1,7 @@
 # The whole app with one command, from the repo root:  docker compose up
 # Starts Postgres, applies db/*.sql, then builds and runs the web app on http://localhost:3000, the policy server, the
 # worker with the agents and the voice server.
-# Working on the code? Everything but the web app, and a change restarts what it belongs to (`develop` below). The web app
-# runs beside it with `cd client; pnpm dev`:  docker compose watch policy worker voice
-# The same in the background, without the restarts:  docker compose up -d --build policy worker voice
-# A new file in db/ is never applied by itself:  docker compose up migrate
+# Working on the web app? Everything but the web app, then `cd client; pnpm dev`:  docker compose up -d --build worker voice
 # No .env is needed. If there is one, the keys named below are read from it.
 # On a server, day and night: README.md, "Run it on a server" (adds compose.server.yaml).
 # Ports taken? Set WEB_PORT (for example in .env).
@@ -79,13 +76,6 @@ services:
         COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
         COPY --from=build /policy /usr/local/bin/policy
     pull_policy: build
-    develop:
-      watch: # Rust has to be compiled again, and the old one keeps working until that is done
-        - { action: rebuild, path: ./server/policy/src }
-        - { action: rebuild, path: ./server/policy/Cargo.toml }
-        - { action: rebuild, path: ./server/Cargo.lock }
-        - { action: rebuild, path: ./server/.sqlx }
-        - { action: rebuild, path: ./shared }
     restart: unless-stopped
     ports:
       - "127.0.0.1:${POLICY_PORT:-8090}:8090" # for a worker that runs outside Docker
@@ -131,24 +121,14 @@ services:
         COPY agent/agents /repo/agent/agents
         RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
         COPY infra/workers/*.py ./
-        RUN useradd worker && chown -R worker /repo # so a changed file can be put in while it runs
+        RUN useradd worker
         USER worker
     pull_policy: build
-    develop:
-      watch: # Python: put the changed files in and start again
-        - { action: sync+restart, path: ./agent/agents, target: /repo/agent/agents, ignore: [pyproject.toml] }
-        - { action: sync+restart, path: ./infra/workers, target: /repo/infra/workers, ignore: [pyproject.toml, uv.lock, tests/] }
-        - { action: sync+restart, path: ./shared, target: /repo/shared }
-        - { action: rebuild, path: ./agent/agents/pyproject.toml }
-        - { action: rebuild, path: ./infra/workers/uv.lock }
     command:
       - sh
       - -c
       - |
-        if [ -z "$$POLICY_TOKEN" ]; then
-          until [ -s /token/policy ]; do sleep 1; done # policy makes it on its first start
-          export POLICY_TOKEN="$$(cat /token/policy)"
-        fi
+        [ -n "$$POLICY_TOKEN" ] || export POLICY_TOKEN="$$(cat /token/policy)"
         exec /venv/bin/python worker.py
     volumes:
       - policy-token:/token:ro
@@ -161,9 +141,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-} # without it the agents answer that it is missing
       POLICY_URL: http://policy:8090
       POLICY_TOKEN: ${POLICY_TOKEN:-}
-    depends_on: # not on policy: a rebuild of policy would stop this service and leave it off
-      migrate:
-        condition: service_completed_successfully
+    depends_on:
+      policy:
+        condition: service_healthy
       temporal:
         condition: service_healthy
 
@@ -179,25 +159,11 @@ services:
         RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
         COPY --from=livekit/livekit-server:v1.14.1 /livekit-server bin/livekit-server
         COPY agent/voice/setup.py ./
-        RUN /venv/bin/python setup.py && useradd caller && chown caller . bin
-        COPY --chown=caller agent/voice/*.py ./
+        RUN /venv/bin/python setup.py && useradd caller && chown caller bin
+        COPY agent/voice/*.py ./
         USER caller
+        CMD ["/venv/bin/python", "server.py"]
     pull_policy: build
-    develop:
-      watch:
-        - { action: sync+restart, path: ./agent/voice, target: /repo/agent/voice, ignore: [pyproject.toml, uv.lock, README.md] }
-        - { action: rebuild, path: ./agent/voice/uv.lock }
-    command: # the token of the policy server, like the worker
-      - sh
-      - -c
-      - |
-        if [ -z "$$POLICY_TOKEN" ]; then
-          until [ -s /token/policy ]; do sleep 1; done # policy makes it on its first start
-          export POLICY_TOKEN="$$(cat /token/policy)"
-        fi
-        exec /venv/bin/python server.py
-    volumes:
-      - policy-token:/token:ro
     init: true
     restart: unless-stopped
     ports:
@@ -207,11 +173,11 @@ services:
       - "127.0.0.1:7882:7882/udp"
     environment:
       APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
-      SARVAM_API_KEY: ${SARVAM_API_KEY:-} # hears and speaks. Without it nobody can be called
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # the model of the agent thinks. The same: without it, no calls
-      POLICY_URL: http://policy:8090
-      POLICY_TOKEN: ${POLICY_TOKEN:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-} # without it nobody can be called
       VOICE_BIND: 0.0.0.0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   policy-token:

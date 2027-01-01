@@ -15,11 +15,9 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
-    from steps import MAX_TRIES, MAY_NOT, OFFLINE, End, RunRef, StepRef, Steps
+    from steps import MAX_TRIES, MAY_NOT, End, RunRef, StepRef, Steps
 
 MAX_TURNS = 200  # a run that never ends is stopped here. Real budgets come with the Manager
-
-LOOK_AGAIN = timedelta(minutes=1)  # while the internet is gone
 
 QUICK: dict[str, Any] = {  # only the database: tried again until it is back
     "start_to_close_timeout": timedelta(seconds=30),
@@ -67,7 +65,7 @@ class RunWorkflow:
 
     async def work(self, ref: RunRef, turn: int) -> End:
         while turn <= MAX_TURNS:
-            tools = await self.decide(StepRef(ref, turn, 0))
+            tools = await workflow.execute_activity_method(Steps.decide, StepRef(ref, turn, 0), **WORK)
             if tools == 0:
                 return End(ref, "done")
             await asyncio.gather(*(self.use_tool(StepRef(ref, turn, place)) for place in range(1, tools + 1)))
@@ -75,17 +73,6 @@ class RunWorkflow:
             if workflow.info().is_continue_as_new_suggested():  # a long history gets slow: go on with an empty one
                 workflow.continue_as_new(args=[ref, turn])
         return End(ref, "failed", f"Stopped after {MAX_TURNS} rounds without an answer.")
-
-    async def decide(self, step: StepRef) -> int:
-        """Without internet, work in the background waits here for as long as it takes, and then does the same step again.
-        Everything before it is saved. Stop still works."""
-        while True:
-            try:
-                return await workflow.execute_activity_method(Steps.decide, step, **WORK)
-            except ActivityError as error:
-                if not (isinstance(error.__cause__, ApplicationError) and error.__cause__.type == OFFLINE):
-                    raise
-            await workflow.sleep(LOOK_AGAIN)
 
     async def use_tool(self, step: StepRef) -> None:
         """Waiting for the founder costs nothing: no worker is busy, and it survives a restart. Afterwards the step is

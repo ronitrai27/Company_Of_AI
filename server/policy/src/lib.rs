@@ -14,7 +14,6 @@
 //! 7. `db.rs`:     write down what came back
 //!
 //! `model.rs` is asked before and after every model call: may this agent go on, and is there money?
-//! `talk.rs` is the same question for a voice call.
 //!
 //! `error.rs` is what the caller sees when something goes wrong.
 
@@ -27,6 +26,5 @@ pub mod ledger;
 pub mod model;
 pub mod routes;
 pub mod rules;
-pub mod talk;
 pub mod tools;
 pub mod web;

@@ -90,7 +90,6 @@ impl Agent {
         match &self.tools {
             Some(on) => on.contains(&tool.name),
             // What a role starts with. The same rule is in client/src/modules/connections/tools.ts, which shows it.
-            None if tool.is_own_app() => tool.kind == Kind::Read, // `allowed` has checked the role
             None => self.role.eq_ignore_ascii_case("manager") && tool.kind != Kind::Delete,
         }
     }
@@ -238,17 +237,9 @@ mod tests {
     }
 
     #[test]
-    fn the_researcher_has_its_own_apps_and_no_others() {
-        assert!(ask("reddit_search", "Researcher", None).is_ok());
-        assert!(ask("reddit_search", "Researcher", Some(&[])).unwrap_err().contains("switched off"));
-        assert!(ask("reddit_search", "Manager", None).unwrap_err().contains("not a tool of"));
-        assert!(ask("gmail_search", "Researcher", Some(&["gmail_search"])).unwrap_err().contains("not a tool of"));
-    }
-
-    #[test]
     fn an_agent_has_only_the_app_tools_that_are_on() {
-        assert!(ask("gmail_search", "GTM", Some(&["gmail_search"])).is_ok());
-        assert!(ask("gmail_read", "GTM", Some(&["gmail_search"])).unwrap_err().contains("switched off"));
+        assert!(ask("gmail_search", "Researcher", Some(&["gmail_search"])).is_ok());
+        assert!(ask("gmail_read", "Researcher", Some(&["gmail_search"])).unwrap_err().contains("switched off"));
         assert!(ask("gmail_search", "Manager", Some(&[])).is_err(), "all switched off");
     }
 

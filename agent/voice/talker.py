@@ -1,4 +1,4 @@
-"""The voice of an agent: the model chosen on its page talks, thinking as little as it can, so an answer comes quickly.
+"""The voice of an agent: a small fast model that talks, so an answer comes in about a second.
 
 It never does work itself. What needs an app, the web or a decision goes to the agent's real run, word for word as
 the person said it, and the same policies hold as for a written message. Two of its tools only start and stop that.
@@ -18,20 +18,16 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
-import httpx2
-from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAIError
+from openai import AsyncOpenAI
 
 from agent import Agent
-from bill import Bill
 from traces import Step
 
 log = logging.getLogger("talker")
+MODEL = "sarvam-105b-conversations"
 MOST_TOKENS = 500
-NO_THINKING = {"gpt-6-luna"}  # these can answer at once. The others refuse that, so they think a little (also in brain.py of the agents)
-ROOM_TO_THINK = 1_000  # tokens on top of the answer
 Message = dict[str, Any]
 WORK, STOP, LOOK = "do_it", "stop_it", "look_at_whiteboard"
 
@@ -46,7 +42,7 @@ How you talk:
 
 What you do yourself: greetings, small talk, thinking along, explaining, lasting general knowledge, and questions about the work in the list below.
 
-The whiteboard, also called the taskboard, task board or board, has all tasks of the company. You can always look at it, with {look}. Call it for every question about tasks: which there are, what is done, late, stuck or left, who does what, how many were done yesterday, last week or in any other time, and which need the user. Never say that you can't see it, and never tell what is on it before you looked.
+The whiteboard, also called the taskboard, task board or board, has all tasks of the company. You can always look at it, with {look}. Call it for every question about tasks: which there are, what is done, late, stuck or left, who does what. Never say that you can't see it, and never tell what is on it before you looked.
 
 Everything else is work, and work only happens through {work}:
 - Anything about their company, team, emails, documents, calendar or other apps, also just looking something up.
@@ -79,10 +75,10 @@ class Moment:
     must_act: bool = False
 
 
-def tool(name: str, description: str, more: dict[str, Any] | None = None) -> dict[str, Any]:
+def tool(name: str, description: str) -> dict[str, Any]:
     say = {"type": "string", "description": "Up to eight words to speak right now, in the user's language, such as: On it, let me look."}
-    parameters = {"type": "object", "properties": {"say": say, **(more or {})}, "required": ["say"]}
-    return {"type": "function", "name": name, "description": description, "parameters": parameters, "strict": False}
+    parameters = {"type": "object", "properties": {"say": say}, "required": ["say"]}
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": parameters}}
 
 
 TOOLS = [
@@ -91,77 +87,58 @@ TOOLS = [
         "Start the real work on what the user just said. It gets their exact words and this whole conversation. "
         "Not for a question about the whiteboard or the tasks.",
     ),
-    tool(
-        LOOK,
-        "Look at the whiteboard (taskboard) to answer a question about the tasks: which there are, what is done, late or stuck, and how many "
-        "were done today, yesterday, this or last week, in the last 2 weeks, or this or last month.",
-        {
-            "since": {"type": "string", "description": "Only for another time than those: its first day, as 2026-01-31"},
-            "until": {"type": "string", "description": "Together with since: the last day, as 2026-01-31"},
-        },
-    ),
+    tool(LOOK, "Look at the whiteboard (taskboard) to answer a question about the tasks: which there are, what is done, late or stuck."),
     tool(STOP, "Stop all work in the list, because the user no longer wants it."),
 ]
 
 
 class Talker:
-    def __init__(self, agent: Agent, key: str, bill: Bill) -> None:
-        self.agent, self.bill = agent, bill
-        self.zone = ZoneInfo("UTC")  # the conversation puts the founder's here
-        keep_open = httpx2.Limits(keepalive_expiry=600)  # a new connection takes about 0.4 s from India
-        http = httpx2.AsyncClient(timeout=15, limits=keep_open)  # the library OpenAI uses
-        self.ai = AsyncOpenAI(api_key=key, max_retries=0, http_client=http)  # we try again ourselves: every try is a new bill
-        answers_at_once = agent.model in NO_THINKING
-        self.effort = "none" if answers_at_once else "low"
-        self.most_out = MOST_TOKENS + (0 if answers_at_once else ROOM_TO_THINK)
+    def __init__(self, agent: Agent, key: str) -> None:
+        self.agent = agent
+        headers = {"api-subscription-key": key}
+        self.ai = AsyncOpenAI(base_url="https://api.sarvam.ai/v1", api_key=key, default_headers=headers, timeout=15, max_retries=1)
 
     async def warm(self) -> None:
-        """Asking what a model is called is free, and it opens the connections."""
-        await asyncio.gather(*(self.ai.models.retrieve(self.agent.model) for _ in range(2)), return_exceptions=True)
+        with contextlib.suppress(Exception):
+            await self.ai.chat.completions.create(model=MODEL, messages=[{"role": "user", "content": "Say ok."}], max_tokens=5)
 
     async def close(self) -> None:
         await self.ai.close()
-        await self.bill.close()
 
     async def reply(self, messages: list[Message], now: Moment, step: Step) -> AsyncIterator[str | dict[str, str]]:
-        """The words as they are written, then {tool, say, ...} for every tool it wants to use. `step` gets the tokens it took."""
+        """The words as they are written, then {tool, say} for every tool it wants to use. `step` gets the tokens it took."""
         *earlier, last = messages
         question = f"{last['content']}\n[Reply in {now.language}, unless they just asked for another language]"
         wish: dict[str, Any] = {
-            "model": self.agent.model,
-            "instructions": self.prompt(now),
-            "input": [*earlier, {"role": "user", "content": question}],
-            "reasoning": {"effort": self.effort},
-            "max_output_tokens": self.most_out,
-            "store": False,
+            "model": MODEL,
+            "messages": [{"role": "system", "content": self.prompt(now)}, *earlier, {"role": "user", "content": question}],
+            "temperature": 0.3,
+            "max_tokens": MOST_TOKENS,
         }
         if now.may_act:
-            wish |= {"tools": TOOLS, "tool_choice": "required" if now.must_act else "auto"}
-        most_in = len(json.dumps(wish, ensure_ascii=False).encode()) // 2 + 500  # more than it will be: see brain.py of the agents
-        for attempt in (1, 2):
-            bill = await self.bill.reserve(self.agent.model, most_in, self.most_out)
-            began = False
-            try:
-                async for event in await self.ai.responses.create(**wish, stream=True):
-                    if event.type == "response.output_text.delta":
-                        began = True
-                        yield event.delta
-                    elif event.type == "response.output_item.done" and event.item.type == "function_call":
-                        began = True
-                        yield {"tool": event.item.name, **arguments_in(event.item.arguments)}
-                    elif event.type in ("response.completed", "response.incomplete"):
-                        step.count(event.response.usage)
-                        await self.bill.settle(bill, event.response.usage)
-                    elif event.type == "response.failed":
-                        raise OpenAIError(str(event.response.error))
-                return
-            except APIStatusError as error:  # a clear no: nothing was made
-                await self.bill.settle(bill)
-                if attempt == 2 or error.status_code != 429 and error.status_code < 500:
-                    raise
-            except APIConnectionError:
-                if attempt == 2 or began:
-                    raise
+            wish["tools"] = TOOLS
+        if now.may_act and now.must_act:
+            # In one piece: Sarvam's stream breaks the first part of a required call. Text beside it is often the call itself, written out
+            whole = await self.ai.chat.completions.create(**wish, tool_choice="required")
+            step.count(whole.usage)
+            for call in whole.choices[0].message.tool_calls or []:
+                yield {"tool": call.function.name, "say": spoken_in(call.function.arguments)}
+            return
+        names: dict[int, str] = {}
+        arguments: dict[int, str] = {}
+        async for part in await self.ai.chat.completions.create(**wish, stream=True):
+            step.count(part.usage)  # comes in a last part of its own
+            if not part.choices:
+                continue
+            delta = part.choices[0].delta
+            if delta.content:
+                yield delta.content
+            for call in delta.tool_calls or []:
+                if call.function:
+                    names[call.index] = names.get(call.index, "") + (call.function.name or "")
+                    arguments[call.index] = arguments.get(call.index, "") + (call.function.arguments or "")
+        for index, name in names.items():
+            yield {"tool": name, "say": spoken_in(arguments[index])}
 
     def prompt(self, now: Moment) -> str:
         me = self.agent
@@ -170,7 +147,7 @@ class Talker:
             role=me.role,
             gender="man" if me.man else "woman",
             forms="masculine" if me.man else "feminine",
-            now=datetime.now(self.zone).strftime("%A, %d %B %Y, %H:%M"),
+            now=datetime.now().astimezone().strftime("%A, %d %B %Y, %H:%M"),
             language=now.language,
             board=now.board,
             extra=now.extra,
@@ -180,12 +157,11 @@ class Talker:
         )
 
 
-def arguments_in(arguments: str) -> dict[str, str]:
+def spoken_in(arguments: str) -> str:
     try:
-        found = json.loads(arguments)
-        return {name: str(found.get(name) or "") for name in ("say", "since", "until")}
+        return str(json.loads(arguments).get("say") or "")
     except (ValueError, AttributeError):
-        return {"say": "", "since": "", "until": ""}
+        return ""
 
 
 class Intent:

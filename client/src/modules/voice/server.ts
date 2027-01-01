@@ -1,6 +1,6 @@
 // Server only. Asks the voice server (agent/voice) for a call. It answers only on this computer, never to a browser.
 import { agentRow } from "@/modules/activity/server";
-import { DEFAULT_VOICE, MODELS, VOICES } from "@/modules/agent/options";
+import { DEFAULT_VOICE, VOICES } from "@/modules/agent/options";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentLook } from "@/modules/office/agents";
@@ -17,29 +17,26 @@ export async function voiceReady() {
   return res?.ok ? (await res.json()).ready === true : false;
 }
 
-/** The name, the voice and the model as they are saved now. Null: laid off. */
+/** The name and the voice as they are saved now. Null: laid off. */
 function wishFor(me: Owner, look: AgentLook) {
   return asTenant(me.tenantId, async (db) => {
     const id = await agentRow(db, me.tenantId, look);
     const { rows } = await db.query<{
       name: string;
       voice: string | null;
-      model: string | null;
       gone: boolean;
     }>(
-      `SELECT name, voice_id AS voice, role_config->>'model' AS model, revoked_at IS NOT NULL AS gone
-         FROM agents WHERE id = $1`,
+      "SELECT name, voice_id AS voice, revoked_at IS NOT NULL AS gone FROM agents WHERE id = $1",
       [id],
     );
     const { name, gone } = rows[0];
     if (gone) return null;
     const voice = rows[0].voice ?? DEFAULT_VOICE[look.id];
     const man = VOICES.find((v) => v.id === voice)?.note.startsWith("Male");
-    const model = rows[0].model || MODELS[0].id;
     return {
       tenant: me.tenantId,
       user: me.userId,
-      agent: { id, name, role: look.job, voice, man: man ?? false, model },
+      agent: { id, name, role: look.job, voice, man: man ?? false },
     };
   });
 }

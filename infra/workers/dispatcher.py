@@ -1,4 +1,4 @@
-"""Gives waiting cards to the Researcher, and carries work, Stop and the founder's decisions from Postgres to Temporal. The web app only writes a row, so it never has to reach Temporal, and
+"""Carries work, Stop and the founder's decisions from Postgres to Temporal. The web app only writes a row, so it never has to reach Temporal, and
 nothing is lost while Temporal is down: the row waits. Doing something twice is harmless, so many can run at once.
 """
 
@@ -34,8 +34,6 @@ SELECT r.tenant_id, r.id, r.kind FROM runs r
 STOPS = "SELECT tenant_id, id FROM runs WHERE stop_requested_at IS NOT NULL ORDER BY stop_requested_at LIMIT %s"
 DECISIONS = """
 SELECT tenant_id, id, run_id FROM approvals WHERE decided_by IS NOT NULL AND told_at IS NULL ORDER BY decided_at LIMIT %s"""
-# Cards that wait for the Researcher. Which one it really may take is decided by app.take_research_card
-CARDS = "SELECT tenant_id, id FROM cards ORDER BY created_at LIMIT %s"
 
 log = logging.getLogger("dispatcher")
 Row = dict[str, Any]
@@ -55,7 +53,6 @@ class Dispatcher:
                 async with await psycopg.AsyncConnection.connect(self.url, autocommit=True) as listener:
                     await listener.execute("LISTEN dispatch")
                     while True:
-                        await self.take_cards()
                         while await self.start_new() == BATCH:
                             pass
                         await self.pass_on_stops()
@@ -65,13 +62,6 @@ class Dispatcher:
             except (psycopg.Error, RPCError, OSError) as error:
                 log.warning("waiting, trying again: %s: %s", type(error).__name__, str(error)[:200])
                 await asyncio.sleep(2)
-
-    async def take_cards(self) -> None:
-        async with as_dispatcher(self.pool) as db:
-            rows = await (await db.execute(CARDS, (BATCH,))).fetchall()
-        for row in rows:
-            async with as_tenant(self.pool, row["tenant_id"]) as db:
-                await db.execute("SELECT app.take_research_card(%s)", (row["id"],))
 
     async def start_new(self) -> int:
         async with as_dispatcher(self.pool) as db:

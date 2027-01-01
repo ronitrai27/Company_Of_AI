@@ -7,11 +7,9 @@ import {
   createLucideIcon,
   FileText,
   GraduationCap,
-  ListTree,
   type LucideIcon,
   Newspaper,
   ScrollText,
-  Telescope,
   Wrench,
 } from "lucide-react";
 import { APPS, logoOf } from "../connections/apps.ts";
@@ -43,10 +41,6 @@ export const THINKING: StepKind = { name: "Thinking", Icon: Brain };
 export const OTHER: StepKind = { name: "Tool", Icon: Wrench };
 const TOOLS: Record<string, StepKind> = {
   add_card: { name: "Whiteboard", Icon: ClipboardList },
-  // the Researcher's own (agent/agents/researcher)
-  start_research: { name: "Research", Icon: Telescope },
-  save_scope: { name: "What to find out", Icon: FileText },
-  save_questions: { name: "Questions", Icon: ListTree },
   // the two tools of a voice call (agent/voice/talker.py)
   look_at_whiteboard: {
     name: "Whiteboard",

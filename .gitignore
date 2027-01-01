@@ -49,3 +49,4 @@ infra/blender/*.blend
 infra/blender/*.blend1
 infra/blender/last_bake.log
 
+workspace/

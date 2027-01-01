@@ -1,6 +1,6 @@
 """The voice server. The web app asks for a room with one agent in it; the agent joins, and the call starts.
 
-GET  /health   {"ready": true} when there are keys for the voice and for the model
+GET  /health   {"ready": true} when there is a key for the voice
 POST /call     Wish in shared/call.schema.json, answered with the address and a short-lived key of the room
 
 Only the web app may ask: it has checked the login. So this port stays on this computer, and a request from a web page is refused.
@@ -22,7 +22,7 @@ from pydantic import ValidationError
 
 import livekit_server
 from agent import Wish
-from call import MAX_CALL_S, Call, Keys
+from call import MAX_CALL_S, Call
 from chat import Pool, make_pool
 
 PORT = 8091
@@ -40,20 +40,14 @@ async def only_the_web_app(request: web.Request, handler: Callable[[web.Request]
     return await handler(request)
 
 
-def keys() -> Keys | None:
-    sarvam, openai, policy = (os.environ.get(name) or "" for name in ("SARVAM_API_KEY", "OPENAI_API_KEY", "POLICY_TOKEN"))
-    url = os.environ.get("POLICY_URL") or "http://127.0.0.1:8090"
-    return Keys(sarvam, openai, policy, url) if sarvam and openai and policy else None
-
-
 async def health(_: web.Request) -> web.Response:
-    return web.json_response({"ready": keys() is not None})
+    return web.json_response({"ready": bool(os.environ.get("SARVAM_API_KEY"))})
 
 
 async def start_call(request: web.Request) -> web.Response:
-    have = keys()
-    if not have:
-        raise web.HTTPServiceUnavailable(text="SARVAM_API_KEY, OPENAI_API_KEY or POLICY_TOKEN is missing")
+    key = os.environ.get("SARVAM_API_KEY")
+    if not key:
+        raise web.HTTPServiceUnavailable(text="SARVAM_API_KEY is missing")
     try:
         wish = Wish.model_validate_json(await request.text())
     except ValidationError as error:
@@ -64,7 +58,7 @@ async def start_call(request: web.Request) -> web.Response:
         await asyncio.wait([old])
     room = f"call-{secrets.token_hex(8)}"
     token = livekit_server.room_token(room, "agent", MAX_CALL_S)
-    call = Call(livekit_server.URL, token, have, wish, request.app[POOL], os.environ["APP_DATABASE_URL"])
+    call = Call(livekit_server.URL, token, key, wish, request.app[POOL], os.environ["APP_DATABASE_URL"])
     task = calls[wish.tenant] = asyncio.create_task(call.run())
     task.add_done_callback(lambda done: end_call(wish.tenant, done))
     joined = asyncio.create_task(call.joined.wait())

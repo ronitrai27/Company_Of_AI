@@ -8,13 +8,12 @@ First time here? Pick one of the [good first issues](README.md#good-first-issues
 
 [SETUP.md](SETUP.md) shows every service that Docker starts and what it does.
 
-You need Docker, and Node 24 with pnpm 10 (`corepack enable`). Python and Rust run inside Docker. Run these from the repo root.
+You need Docker, Node 24 with pnpm 10 (`corepack enable`), and [uv](https://docs.astral.sh/uv/) with Python 3.12+. Run these from the repo root.
 
 1. Copy `.env.example` to `.env` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
-2. Start everything but the web app: `docker compose watch policy worker voice`. This is five services: the worker, the policy server, the voice server, Temporal and Postgres. It also applies the migrations, and restarts a service when you save its code. Leave it open.
-3. In a second terminal, start the web app: `cd client`, then `pnpm install` and `pnpm dev`
-
-Only working on the web app? The database is enough: in step 2, run `docker compose up migrate` instead.
+2. Start the database: `docker compose -f infra/docker-compose.yml up -d --wait`
+3. Apply migrations: `uv run db/migrate.py`
+4. Start the web app: `cd client`, then `pnpm install` and `pnpm dev`
 
 `docker compose up` (the whole app) and `pnpm dev` both use port 3000, so run one at a time.
 

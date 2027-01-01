@@ -2,8 +2,6 @@
 // Each group follows one switch in Settings, which says if agents ask first. Here is only who has which tool.
 // Contract: shared/tools.json. A tool added there is added here too
 
-import { APPS } from "./apps.ts";
-
 /** read: always allowed. The others are the names of their settings. */
 export type ToolKind = "read" | "drafts" | "edits" | "send" | "delete";
 export type ToolGroup = {
@@ -165,57 +163,6 @@ export const APP_TOOLS: Record<string, ToolGroup[]> = {
       },
     },
   ],
-  // only the Researcher, and only reading: these apps can do more, but no agent gets it
-  google_search_console: [
-    {
-      title: "Read",
-      kind: "read",
-      tools: {
-        search_console_sites: "See your websites",
-        search_console_searches: "See what people search to find you",
-        search_console_page: "Check how Google sees a page",
-        search_console_sitemaps: "See your sitemaps",
-      },
-    },
-  ],
-  google_analytics: [
-    {
-      title: "Read",
-      kind: "read",
-      tools: {
-        analytics_sites: "See your websites and apps",
-        analytics_report: "See visitors, pages and where they come from",
-        analytics_live: "See who is on your site now",
-        analytics_funnel: "See where visitors drop off",
-        analytics_fields: "See which numbers it can show",
-      },
-    },
-  ],
-  reddit: [
-    {
-      title: "Read",
-      kind: "read",
-      tools: {
-        reddit_search: "Search posts",
-        reddit_communities: "Find communities",
-        reddit_posts: "Read the posts of a community",
-        reddit_comments: "Read the comments on a post",
-      },
-    },
-  ],
-  youtube: [
-    {
-      title: "Read",
-      kind: "read",
-      tools: {
-        youtube_search: "Search videos and channels",
-        youtube_videos: "See the details and views of videos",
-        youtube_comments: "Read the comments on a video",
-        youtube_channel: "See the numbers of a channel",
-        youtube_channel_videos: "List the videos of a channel",
-      },
-    },
-  ],
 };
 
 /** Agent and app -> the tools that are on. An app that is missing was never changed. */
@@ -224,17 +171,10 @@ export type SavedTools = Record<string, string[]>;
 export const toolsOf = (app: string) =>
   (APP_TOOLS[app] ?? []).flatMap((group) => Object.keys(group.tools));
 
-/** The apps an agent can use. The Researcher has its own, and nobody else gets those. In shared/tools.json: `roles`. */
-export const canUse = (role: string, slug: string) =>
-  Boolean(APP_TOOLS[slug]) &&
-  (role === "Researcher") ===
-    (APPS.find((app) => app.slug === slug)?.only === "Researcher");
-
-/** What an agent has until the user changes it: an app of its own all of it, the Manager everything but deleting, the
- *  others nothing.
+/** What an agent has until the user changes it: the Manager everything but deleting, the others nothing.
  *  server/policy (rules.rs) and agent/agents/shared/tools follow the same rule. */
 export const startTools = (role: string, app: string) =>
-  canUse(role, app) && (role === "Manager" || role === "Researcher")
+  role === "Manager"
     ? (APP_TOOLS[app] ?? [])
         .filter((group) => group.kind !== "delete")
         .flatMap((group) => Object.keys(group.tools))

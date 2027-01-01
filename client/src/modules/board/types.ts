@@ -18,7 +18,7 @@ export const Card = z.object({
     "blocked",
     "failed",
   ]),
-  /** why it is blocked or failed, or how far it is */
+  /** why it is blocked, or why it failed */
   reason: z.string().nullable(),
   /** the agent on it. null: it waits for one */
   owner: z.string().nullable(),
@@ -26,10 +26,6 @@ export const Card = z.object({
   forRole: z.string(),
   madeBy: z.string().nullable(),
   createdAt: z.number(),
-  /** since when it has this status. Of a done card: when it was finished */
-  statusAt: z.number(),
-  /** of a done card: you have looked at it */
-  seen: z.boolean(),
 });
 /** Oldest first. */
 export const Board = z.array(Card);

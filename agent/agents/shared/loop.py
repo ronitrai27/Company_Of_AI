@@ -18,7 +18,6 @@ from .tools import LIST, Caller, Policy, tools_for
 
 LISTED = {t["name"]: t for t in json.loads(LIST.read_text(encoding="utf-8"))["tools"]}
 WEB = {"search": "Search the web", "read_pages": "Read web pages"}  # these two call several tools of the list
-LOOK_AT_TASKS = "look_at_tasks"  # reads our own database, so it is not on the list of policy
 
 
 def app_of(tool: str) -> str:
@@ -26,15 +25,13 @@ def app_of(tool: str) -> str:
 
 
 def only_reads(tool: str) -> bool:
-    return tool in WEB or tool == LOOK_AT_TASKS or tool in LISTED and LISTED[tool]["kind"] == "read"
+    return tool in WEB or tool in LISTED and LISTED[tool]["kind"] == "read"
 
 
 def title_of(tool: str, args: dict[str, object]) -> str:
     """The line in the side panel: "Find emails: from Asha"."""
     if tool in WEB:
         return WEB[tool]
-    if tool == LOOK_AT_TASKS:
-        return f"Look up the tasks from {args.get('since')} to {args.get('until')}"
     what = args.get("query") or args.get("subject") or args.get("title") or args.get("name")
     return LISTED[tool]["about"] + (f": {what}" if isinstance(what, str) and what else "") if tool in LISTED else tool
 

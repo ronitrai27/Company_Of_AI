@@ -26,9 +26,9 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 |---|---|---|
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
-| `agent/agents/` | Python | One folder per agent (`manager/`, `researcher/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
+| `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
-| `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT and TTS; the agent's own model talks). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
+| `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT, fast talking model and TTS). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
@@ -42,10 +42,6 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |
 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
-
-## Do only what is asked
-- Do exactly what ROX asked, nothing extra. No added text, labels, features, files or behaviour that ROX did not ask for. If something extra seems useful, say it in one line and wait for a yes.
-- Text in the app says only what a thing does. Never who it is for or how we built it ("for the Researcher").
 
 ## Rules that must not be broken
 1. **Tenant isolation:** every table has `tenant_id` with RLS (only exception: the `auth` schema, which holds logins and can be opened only by the `auth_user` role); every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
@@ -93,7 +89,7 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Fill this in as each part is scaffolded.
-- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents, voice server), restarting a service when its code is saved: `docker compose watch policy worker voice`, then `cd client; pnpm dev` in a second terminal. In the background without the restarts: `docker compose up -d --build policy worker voice`. A new migration: `docker compose up migrate`. Look: `docker compose logs -f worker`.
+- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents, voice server): `docker compose up -d --build worker voice`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
 - Whole app (all that and the web app): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. On a server: `compose.server.yaml`, see README.
@@ -111,7 +107,6 @@ Fill this in as each part is scaffolded.
 - Live words: how a token gets from the model to the screen is in `infra/workers/README.md` ("Every word at once").
 - Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. `agent/agents/test/search_live.py` costs money, ask first.
 - The Manager: `agent/agents/README.md`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
-- The Researcher: `agent/agents/README.md`, plan and phases in `docs/Researcher_plan.md`. Contract `shared/research.schema.json`, tables `db/0022_research.sql`.
-- The Manager's harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
+- Its harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
 - Rebuild the E2B template: `uv run --no-project --with e2b --with python-dotenv infra/e2b/template.py`
 

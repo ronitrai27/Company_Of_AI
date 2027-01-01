@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
-import { type AgentSettings, DEFAULT_VOICE, DEPTHS, MODELS } from "./options";
+import { type AgentSettings, DEFAULT_VOICE, MODELS } from "./options";
 
 type Row = AgentSettings & { id: AgentId; revoked: boolean };
 type Saved = Partial<Record<AgentId, Partial<Row>>>;
@@ -71,7 +71,6 @@ export function useAgentSettings() {
     voice: saved[id]?.voice ?? DEFAULT_VOICE[id],
     model: saved[id]?.model ?? MODELS[0].id,
     instructions: saved[id]?.instructions ?? "",
-    depth: saved[id]?.depth ?? DEPTHS[0].id,
   });
 
   /** Out of the office, all work stopped. Settings and chats stay, for when they are hired again. */

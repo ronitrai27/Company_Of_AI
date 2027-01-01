@@ -22,9 +22,7 @@ export const useBoard = create<State>((set) => ({
     set((s) => {
       const known = new Set(s.cards?.map((c) => c.id));
       // the first load is no news: those were written before you came
-      const fresh = s.cards
-        ? cards.filter((c) => !known.has(c.id) && c.status !== "done")
-        : [];
+      const fresh = s.cards ? cards.filter((c) => !known.has(c.id)) : [];
       return { cards, unwritten: [...s.unwritten, ...fresh.map((c) => c.id)] };
     }),
   written: () => set((s) => (s.unwritten.length ? { unwritten: [] } : s)),

@@ -6,11 +6,11 @@ Three agents or thousands: each run is on its own. One can crash, wait or be sto
 | File | What it does |
 |---|---|
 | `worker.py` | Starts everything. Two queues: `interactive` for chat, `background` for the rest, so a reply never waits behind long work |
-| `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop and the founder's Accept or Reject. Gives waiting cards to the Researcher |
+| `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop and the founder's Accept or Reject |
 | `workflow.py` | The loop of one run: decide, use tools, decide again, answer. Only ids, no data |
 | `steps.py` | What the loop does, saved in Postgres when it starts and when it ends |
 | `live.py` | Brings every word and thought of a model to the screen the moment it comes |
-| `context.py` | What an agent gets to know before it decides (chat, whiteboard, company), where `add_card` saves a card, and the case file of the Researcher |
+| `context.py` | What an agent gets to know before it decides (chat, whiteboard, company), and where `add_card` saves a card |
 | `ask.py` | Ask the Manager something from the terminal |
 | `database.py` | Postgres, always as one company, as `worker_user`: it can save work, not change what agents may do |
 
@@ -25,11 +25,11 @@ Everything behind the web app with one command, from the repo root: Postgres, mi
 this worker. `OPENAI_API_KEY` and the app keys come from `.env`.
 
 ```
-docker compose watch policy worker voice
+docker compose up -d --build worker voice
+docker compose logs -f worker
 ```
 
-Then `cd client; pnpm dev` in a second terminal. Save something in `agent/`, `infra/workers/` or `server/policy/`, and the service it
-belongs to restarts (`develop` in `compose.yaml`). In the background, without that: `docker compose up -d --build policy worker voice`.
+Then `cd client; pnpm dev`. Changed something in `agent/`, `infra/workers/` or `server/`? The same command again.
 
 Without Docker for the worker: `docker compose stop worker`, then `cd infra/workers; uv run worker.py`.
 Kill it in the middle and start it again: each run goes on from its last finished step.
@@ -49,12 +49,6 @@ lost or doubled piece never shows as wrong text (`withWords` in `client/src/modu
 
 What stays of every step: the reasoning summary, the tools with what came back, tokens (and how many of them were thinking), the
 time to the first word and the time it took. OpenAI never gives out the reasoning itself, only a summary, and not for every thought.
-
-## Without internet
-
-Work in the background tries a thought 4 times, then sleeps, looks again every minute and goes on with the same step
-(`decide` in `workflow.py`). The panel says so. A connection that was never made is not counted as paid. A chat message does not wait: it fails
-after 10 tries, because somebody is sitting in front of it.
 
 ## Waiting for the founder
 

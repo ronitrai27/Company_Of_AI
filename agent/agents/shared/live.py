@@ -6,9 +6,7 @@ What counts is the Decision that is saved at the end. If words get lost on the w
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Coroutine
-from typing import Any, Protocol
+from typing import Protocol
 
 
 class Live(Protocol):
@@ -64,17 +62,3 @@ class Held:
         self.waiting, self.passed = "", False
         if self.is_open:
             self.live.again()
-
-
-def quiet[T](work: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-    """Starts it now. When it fails and nobody waits for it any more, that is no news."""
-    task = asyncio.create_task(work)
-    task.add_done_callback(lambda t: t.cancelled() or t.exception())
-    return task
-
-
-async def stop(*tasks: asyncio.Task[Any]) -> None:
-    """A model call that is cut off here stays counted with the most it could cost (server/policy/src/model.rs)."""
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)

@@ -126,7 +126,6 @@ const voice = (v: unknown) => {
 const AGENT: Record<string, [string, (v: unknown) => string]> = {
   name: ["Name", plain],
   voice: ["Voice", voice],
-  depth: ["Research mode", plain],
   model: ["Model", (v) => MODELS.find((m) => m.id === v)?.name ?? String(v)],
   instructions: ["Extra instructions", plain],
 };
