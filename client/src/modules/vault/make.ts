@@ -45,6 +45,11 @@ export async function make({
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       bytes: await word(read(content)),
     };
+  if (name.endsWith(".csv"))
+    return {
+      type: "text/csv; charset=utf-8",
+      bytes: new TextEncoder().encode(content),
+    };
   const plain = name.endsWith(".txt");
   return {
     type: `text/${plain ? "plain" : "markdown"}; charset=utf-8`,
