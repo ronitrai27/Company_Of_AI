@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from bill import Used
+
 
 def now() -> datetime:
     return datetime.now(UTC)
@@ -34,10 +36,9 @@ class Step:
     def end(self, title: str = "", status: str = "done") -> None:
         self.title, self.status, self.ended = title or self.title, status, now()
 
-    def count(self, usage: Any) -> None:
+    def count(self, used: Used) -> None:
         """What the model says it took."""
-        if usage:
-            self.tokens_in, self.tokens_out = usage.input_tokens, usage.output_tokens
+        self.tokens_in, self.tokens_out = used.tokens_in, used.tokens_out
 
 
 class Trace:

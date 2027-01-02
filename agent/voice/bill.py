@@ -3,7 +3,7 @@ month? After it, policy hears what it really cost. Contract: TalkReserve and Mod
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
 
 import httpx
@@ -13,6 +13,16 @@ from agent import Wish
 
 class MayNotTalk(Exception):
     """Paused, laid off or out of money. The text says which."""
+
+
+@dataclass
+class Used:
+    """The tokens an answer took. tokens_in counts what was read from and written to the model's cache too."""
+
+    tokens_in: int
+    tokens_out: int
+    cached: int = 0
+    cache_write: int = 0
 
 
 class Bill:
@@ -29,15 +39,11 @@ class Bill:
         answer.raise_for_status()
         return id
 
-    async def settle(self, id: UUID, usage: Any = None) -> None:
-        """usage: of an OpenAI answer. None: nothing was made, so nothing is paid. An answer that was cut off is never settled, so
+    async def settle(self, id: UUID, used: Used | None = None) -> None:
+        """used: what the answer took. None: nothing was made, so nothing is paid. An answer that was cut off is never settled, so
         it stays counted with the most it could cost, like in agent/agents/shared/brain.py."""
-        used = {"tokens_in": 0, "tokens_out": 0}
-        if usage:
-            more = usage.input_tokens_details
-            used = {"tokens_in": usage.input_tokens, "tokens_out": usage.output_tokens, "cached": more.cached_tokens}
-            used["cache_write"] = getattr(more, "cache_write_tokens", 0) or 0
-        answer = await self.http.post("/v1/model/settle", json={"call_id": str(id), "tenant_id": self.tenant, **used})
+        tokens = asdict(used) if used else {"tokens_in": 0, "tokens_out": 0}
+        answer = await self.http.post("/v1/model/settle", json={"call_id": str(id), "tenant_id": self.tenant, **tokens})
         answer.raise_for_status()
 
     async def close(self) -> None:
