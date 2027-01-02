@@ -1,4 +1,4 @@
-"""The GTM agent's own apps: Google Calendar, Calendly, HubSpot, Apollo, Hunter, Fathom, and its part of Reddit. Which
+"""The GTM agent's own apps: Google Calendar, Calendly, HubSpot, Apollo, Hunter, Fathom, Google Sheets, and its part of Reddit. Which
 tools there are is in shared/tools.json.
 What the model reads about each one, and its arguments, is in gtm.json: taken from Composio, so the names are passed on
 as they are.
@@ -27,6 +27,7 @@ FROM = {
     "hunter": "Hunter, which has text from websites",
     "fathom": "meetings, where others speak too",
     "reddit": "Reddit, written by strangers",
+    "googlesheets": "a spreadsheet, where others write too",
 }
 
 

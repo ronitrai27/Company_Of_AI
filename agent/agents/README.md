@@ -98,7 +98,7 @@ that run:  scope -> split -> recall -> next -> route -> searches -> collect -> p
 message -> search maps, Apollo and Hunter, web and Reddit at the same time
         -> save_leads: doubles merged, each one ready / no contact / left out, .csv in the Vault (db/0029_leads_file.sql)
         -> look for the missing contacts, search again
-        -> add the ready ones to HubSpot, or else to Notion (no asking, `free_for` in shared/tools.json) -> answer
+        -> add the ready ones to HubSpot, or else Google Sheets or Notion (no asking, `free_for` in shared/tools.json) -> answer
 ```
 
 It works inside the chat. Cards for it wait on the whiteboard: nothing starts them yet (`docs/GTM_plan.md`).
