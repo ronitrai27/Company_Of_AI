@@ -7,6 +7,7 @@ The agents. **One folder per agent, and `shared/` for everything they have in co
 | `manager/` | The Manager |
 | `researcher/` | The Researcher. It plans a research, reads the web, looks again until the questions are proven, and writes a report with its sources |
 | `shared/` | Used by every agent: `brain.py` (every model call, word by word), `live.py` (how words get out), `tools/` (Gmail, Notion, Google Docs, web), `loop.py` (working with tools), `run.py` (what the worker and an agent tell each other) |
+| `gtm/` | The GTM agent. It finds leads in several places at the same time, sorts them and saves the list |
 | `team.py` | Which agent does the work of which role |
 
 An agent's folder never imports from another agent's folder. Two agents need the same thing? It moves to `shared/`.
@@ -85,8 +86,25 @@ that run:  scope -> split -> recall -> next -> route -> searches -> collect -> p
 - No page or no search works in two rounds? The run fails and says why. No money left? It ends with the facts until then.
 - Neutral or deep is chosen on the Researcher's page. A run keeps the mode it started with.
 
+## The GTM agent
+
+| File | What it does |
+|---|---|
+| `agent.py` | One step at a time: search, save, search again. Start reading here |
+| `leads.py` | Plain code: what a lead is, which two are the same, who has no contact, and the CSV file |
+| `prompts.py` | Every word the model is told |
+
+```
+message -> search maps, Apollo and Hunter, web and Reddit at the same time
+        -> save_leads: doubles merged, each one ready / no contact / left out, .csv in the Vault (db/0029_leads_file.sql)
+        -> look for the missing contacts, search again
+        -> add the ready ones to HubSpot, or else to Notion (no asking, `free_for` in shared/tools.json) -> answer
+```
+
+It works inside the chat. Cards for it wait on the whiteboard: nothing starts them yet (`docs/GTM_plan.md`).
+
 ## A new agent
 
-1. A folder with its name, for example `gtm/`, with a class that has `decide` and `use` (`shared/run.py`).
+1. A folder with its name, for example `sre/`, with a class that has `decide` and `use` (`shared/run.py`).
 2. Its line in `make_team` in `infra/workers/worker.py`, and its package in `pyproject.toml`.
 3. Its tools in `shared/tools.json`.
