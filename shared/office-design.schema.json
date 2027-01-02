@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-company.local/shared/office-design.schema.json",
   "title": "Portable office design",
-  "description": "An office design that can be exported and shared.",
+  "description": "An office design as a file, to share or keep. What a version does not know is left out when it is imported. The same design as a short code: client/src/modules/office/officeCode.ts.",
   "type": "object",
-  "additionalProperties": false,
+  "additionalProperties": true,
   "required": ["placed"],
   "properties": {
     "placed": {

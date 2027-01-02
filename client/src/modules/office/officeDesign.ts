@@ -1,98 +1,54 @@
+// An office design as a file: what stands where, the walls, the floor and the background. Nothing else is in it.
+// The file can come from anybody, so everything is checked. What this version does not know is left out.
 import { type BackgroundId, isBackground } from "./backgrounds";
-import { ITEMS, SLOTS, type Slot, type SlotId } from "./decor";
-
-type Placed = Partial<Record<SlotId, string | null>>;
-type PortableBackground = Exclude<BackgroundId, "custom">;
+import { fits, type Placed, type PlaceId } from "./decor";
 
 export type OfficeDesign = {
   placed: Placed;
-  background?: PortableBackground;
+  /** never "custom": the user's own picture stays in their browser */
+  background?: Exclude<BackgroundId, "custom">;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isSlotItem(slot: Slot, item: unknown): boolean {
-  if (item === null) return Boolean(slot.removable);
-  return ITEMS[slot.kind].some((i) => i.id === item);
+/** Only known places, each with something that can be there. The server checks with this too. */
+export function isPlaced(value: unknown): value is Placed {
+  return (
+    isRecord(value) &&
+    Object.entries(value).every(([id, item]) => fits(id, item))
+  );
 }
 
-export function isPlaced(
-  value: unknown,
-): value is Record<string, string | null> {
-  if (!isRecord(value)) return false;
-
-  return Object.entries(value).every(([id, item]) => {
-    const slot = SLOTS.find((s) => s.id === id);
-    return Boolean(slot && isSlotItem(slot, item));
-  });
-}
-
-function isPortableBackground(value: unknown): value is PortableBackground {
-  return isBackground(value) && value !== "custom";
-}
-
-function cleanPlaced(value: Record<string, unknown>) {
-  const placed: Placed = {};
-  let skipped = 0;
-
-  for (const [id, item] of Object.entries(value)) {
-    if (item !== null && typeof item !== "string") {
-      throw new Error("Invalid decoration value.");
-    }
-
-    const slot = SLOTS.find((s) => s.id === id);
-
-    if (!slot || !isSlotItem(slot, item)) {
-      skipped++;
-      continue;
-    }
-
-    placed[slot.id] = item;
-  }
-
-  return { placed, skipped };
+export function isPortable(
+  background: unknown,
+): background is OfficeDesign["background"] & string {
+  return isBackground(background) && background !== "custom";
 }
 
 export function serializeOfficeDesign(
   placed: Placed,
   background: BackgroundId,
 ): string {
-  const design: OfficeDesign = {
-    placed: cleanPlaced(placed).placed,
-  };
-
-  if (isPortableBackground(background)) {
-    design.background = background;
-  }
-
+  const design: OfficeDesign = { placed };
+  if (isPortable(background)) design.background = background;
   return JSON.stringify(design, null, 2);
 }
 
+/** Throws when it is not a design at all. `skipped`: how many things this version does not know. */
 export function parseOfficeDesign(text: string) {
   const value: unknown = JSON.parse(text);
-
-  if (
-    !isRecord(value) ||
-    !isRecord(value.placed) ||
-    Object.keys(value).some((key) => key !== "placed" && key !== "background")
-  ) {
+  if (!isRecord(value) || !isRecord(value.placed))
     throw new Error("Invalid office design file.");
+
+  const design: OfficeDesign = { placed: {} };
+  let skipped = 0;
+  for (const [id, item] of Object.entries(value.placed)) {
+    if (fits(id, item)) design.placed[id as PlaceId] = item as string | null;
+    else skipped++;
   }
-
-  const background = value.background;
-
-  if (background !== undefined && !isPortableBackground(background)) {
-    throw new Error("Invalid office background.");
-  }
-
-  const { placed, skipped } = cleanPlaced(value.placed);
-  const design: OfficeDesign = { placed };
-
-  if (background !== undefined) {
-    design.background = background;
-  }
-
+  if (isPortable(value.background)) design.background = value.background;
+  else if (value.background !== undefined) skipped++;
   return { design, skipped };
 }
