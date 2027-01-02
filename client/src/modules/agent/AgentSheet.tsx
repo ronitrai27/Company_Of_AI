@@ -1,27 +1,45 @@
 // The panel that slides in from the right when an agent is clicked: who they are, and what you can
 // change about them. Give it key={agent id}, so another agent starts with a fresh form.
-import { Check, Loader2, MessageCircle, Volume2, X } from "lucide-react";
+import {
+  AudioLines,
+  Brain,
+  Check,
+  ChevronDown,
+  Loader2,
+  MessageCircle,
+  Plus,
+  Volume2,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useActivityPanel } from "@/modules/activity/store";
 import type { AgentLook } from "@/modules/office/agents";
 import { Picture } from "@/modules/shell/Picture";
-import { OpenAILogo, RoleArt, WorkArt } from "./art";
+import { AddModelDialog } from "./AddModelDialog";
+import { ModelLogo, RoleArt, WorkArt } from "./art";
 import { ConnectedApps } from "./ConnectedApps";
 import { Dropdown } from "./Dropdown";
 import { LayoffDialog } from "./LayoffDialog";
 import {
   type AgentSettings,
+  addedModel,
   cleanName,
   DEPTHS,
   INSTRUCTIONS_MAX,
   MODELS,
+  modelName,
   NAME_MAX,
   VOICES,
 } from "./options";
+import { useModels } from "./useAgentSettings";
 
-// every model we offer today is OpenAI's
-const MODEL_OPTIONS = MODELS.map((m) => ({ ...m, icon: <OpenAILogo /> }));
+const groupOf = (model: string) => {
+  if (model.startsWith("claude-")) return "Anthropic models";
+  if (model.startsWith("sarvam:")) return "Sarvam Token Factory";
+  return model.startsWith("custom:") ? "Custom models" : "OpenAI models";
+};
+const ADD = "add-model"; // the last row of the list, not a model
 
 export function AgentSheet({
   agent,
@@ -39,11 +57,41 @@ export function AgentSheet({
   onLayOff?: () => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { added, missing } = useModels();
+  const modelOptions = [
+    ...[
+      ...MODELS,
+      ...added.map((id) => ({
+        id,
+        name: modelName(id),
+        note: addedModel(id)?.url ?? "",
+      })),
+    ].map((m) => ({
+      ...m,
+      group: groupOf(m.id),
+      icon: <ModelLogo model={m.id} />,
+    })),
+    {
+      id: ADD,
+      name: "Add custom model",
+      note: "",
+      group: "Custom models",
+      icon: <Plus className="size-4 shrink-0" aria-hidden="true" />,
+    },
+  ];
+  /** which of the two is getting a model added */
+  const [adding, setAdding] = useState<"model" | "workModel" | null>(null);
+  const [advanced, setAdvanced] = useState(false); // the execution model is shown
   const [form, setForm] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false); // the layoff dialog is open
   const change = (part: Partial<AgentSettings>) =>
     setForm((f) => ({ ...f, ...part }));
+  const choose = (what: "model" | "workModel", id: string) => {
+    if (id === ADD) setAdding(what);
+    else if (missing[id]) toast.error(`${missing[id]} is missing in .env`);
+    else change({ [what]: id });
+  };
 
   const name = cleanName(form.name);
   const dirty = (Object.keys(saved) as (keyof AgentSettings)[]).some(
@@ -162,7 +210,70 @@ export function AgentSheet({
         </Section>
 
         <div className="grid grid-cols-2 gap-4">
-          <Section title="Voice">
+          <Section
+            title="Model"
+            icon={<Brain className="size-4" aria-hidden="true" />}
+            action={
+              <button
+                type="button"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((open) => !open)}
+                className={`flex cursor-pointer items-center gap-0.5 rounded text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-900 ${ring}`}
+              >
+                Advanced
+                <ChevronDown
+                  className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${advanced ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+            }
+          >
+            {(id) => (
+              <>
+                <Dropdown
+                  id={id}
+                  value={form.model}
+                  onChange={(model) => choose("model", model)}
+                  options={modelOptions}
+                  title="Conversational model"
+                  wide
+                  corners="rounded-md"
+                />
+                {advanced && (
+                  <>
+                    <label
+                      htmlFor={`${id}-work`}
+                      className="mt-2 mb-1 block text-xs font-medium text-neutral-600"
+                    >
+                      Execution model
+                    </label>
+                    <div className="flex">
+                      <Dropdown
+                        id={`${id}-work`}
+                        value={form.workModel}
+                        onChange={(id) => choose("workModel", id)}
+                        options={[
+                          {
+                            id: "",
+                            name: "Same as conversational model",
+                            icon: <ModelLogo model={form.model} />,
+                          },
+                          ...modelOptions,
+                        ]}
+                        title="Execution model"
+                        wide
+                        corners="rounded-md"
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </Section>
+          <Section
+            title="Voice"
+            icon={<AudioLines className="size-4" aria-hidden="true" />}
+          >
             {(id) => (
               <div className="flex gap-2">
                 <Dropdown
@@ -174,17 +285,6 @@ export function AgentSheet({
                 />
                 <PlayVoice voice={form.voice} name={name} />
               </div>
-            )}
-          </Section>
-          <Section title="Model">
-            {(id) => (
-              <Dropdown
-                id={id}
-                value={form.model}
-                onChange={(model) => change({ model })}
-                options={MODEL_OPTIONS}
-                corners="rounded-md"
-              />
             )}
           </Section>
         </div>
@@ -273,6 +373,15 @@ export function AgentSheet({
         </button>
       </footer>
 
+      {adding && (
+        <AddModelDialog
+          onAdded={(id) => {
+            change({ [adding]: id });
+            setAdding(null);
+          }}
+          onClose={() => setAdding(null)}
+        />
+      )}
       {asking && onLayOff && (
         <LayoffDialog
           agent={{ ...agent, name: saved.name }}
@@ -310,20 +419,29 @@ function Fact({
 
 function Section({
   title,
+  icon,
+  action,
   children,
 }: {
   title: string;
+  icon?: ReactNode;
+  /** stands at the right of the title */
+  action?: ReactNode;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
   return (
     <section className="min-w-0 py-3">
-      <label
-        htmlFor={id}
-        className="mb-1.5 block text-[13px] font-medium text-neutral-900"
-      >
-        {title}
-      </label>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label
+          htmlFor={id}
+          className="flex items-center gap-1.5 text-[13px] font-medium text-neutral-900"
+        >
+          {icon}
+          {title}
+        </label>
+        {action}
+      </div>
       {children(id)}
     </section>
   );
