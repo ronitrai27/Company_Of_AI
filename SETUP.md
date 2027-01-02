@@ -68,7 +68,7 @@ The office opens without any key. Each key switches something on. Put them in a 
 | `SARVAM_API_KEY` | Voices: calling an agent (together with `OPENAI_API_KEY`), and hearing a voice before you choose it | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
 | `TAVILY_API_KEY` | Searching the web and the news | [tavily.com](https://tavily.com) |
 | `FIRECRAWL_API_KEY` | Reading web pages. Also the backup for search | [firecrawl.dev](https://www.firecrawl.dev) |
-| `SERPAPI_API_KEY` | Searching patents | [serpapi.com](https://serpapi.com) |
+| `SERPAPI_API_KEY` | Searching patents, and businesses on Google Maps | [serpapi.com](https://serpapi.com) |
 
 A small `.env` looks like this:
 

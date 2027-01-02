@@ -20,6 +20,7 @@ SOURCES = {
     "news": "recent events. Set days too",
     "papers": "research papers on arXiv",
     "patents": "patents worldwide. Costly, so only when patents are what is asked for",
+    "maps": "businesses on Google Maps with address, phone and website. Say what and where: dentists in Pune",
 }
 AT_ONCE = 5
 ALL_PAGES = 30_000  # characters of page text per read_pages call, shared between the pages
@@ -47,6 +48,9 @@ def web_tools(policy: Policy, caller: Caller, names: set[str]) -> list[BaseTool]
 
     async def search(topics: list[Any], tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
         jobs = unique([t.model_dump(exclude_none=True) for t in topics])
+        for job in jobs:
+            if job["source"] == "maps":
+                job["results"] = 20  # the price of one search, whatever the number
         found = await asyncio.gather(
             *(
                 ask(f"search_{job['source']}", {k: v for k, v in job.items() if k != "source"}, tool_call_id, part)

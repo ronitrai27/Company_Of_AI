@@ -5,6 +5,7 @@
     { "name": "search_news", "file": "search.py", "kind": "read", "roles": "all", "about": "Recent news (Tavily, backup Firecrawl)" },
     { "name": "search_papers", "file": "search.py", "kind": "read", "roles": "all", "about": "Research papers (a few words: arXiv, a description: Tavily on arxiv.org)" },
     { "name": "search_patents", "file": "search.py", "kind": "read", "roles": ["Researcher", "Product manager"], "about": "Patents. A description goes to Tavily on patents.google.com, exact words, class codes and owners to SerpApi (250 a month on the free plan)" },
+    { "name": "search_maps", "file": "search.py", "kind": "read", "roles": ["GTM"], "about": "Find businesses on Google Maps" },
     { "name": "search_law", "file": "search.py", "kind": "read", "roles": ["Researcher", "Product manager"], "about": "Laws, rules, courts and patent offices: official sites only (Tavily)" },
     { "name": "read_page", "file": "search.py", "kind": "read", "roles": "all", "about": "The text of one public page or PDF (Firecrawl). A patent comes whole" },
 
