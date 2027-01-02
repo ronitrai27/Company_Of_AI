@@ -116,7 +116,7 @@ class Manager:
             if loop.app_of(name) in apps and (loop.only_reads(name) or not looks_only)
         ]  # fmt: skip
         talk = loop.messages(run, prompts.quick(run, looks_only, QUICK_CALLS))
-        reply = await self.brain.think(at, talk, tools, model=run.model, effort=LOW, live=Held(live, prompts.TOO_BIG, is_open=True))
+        reply = await self.brain.think(at, talk, tools, model=run.work_model, effort=LOW, live=Held(live, prompts.TOO_BIG, is_open=True))
         calls = loop.calls_in(reply)
         changed = [s for s in used if s.status == "done" and not loop.only_reads(s.tool or "")]
         changes = len(changed) + sum(not loop.only_reads(c.tool) for c in calls)
@@ -130,13 +130,13 @@ class Manager:
             return "Put the answer together", [], reply.text.strip(), {}
         if looks_only:
             # A question never becomes a card: a card would write things nobody asked for. It is answered with what is there
-            reply = await self.brain.think(at, [*talk, ("user", prompts.ENOUGH)], model=run.model, effort=LOW, live=live)
+            reply = await self.brain.think(at, [*talk, ("user", prompts.ENOUGH)], model=run.work_model, effort=LOW, live=live)
             return "Put the answer together", [], reply.text.strip(), {}
         found = "\n".join(f"- {s.title}: {(s.output or '')[:1500]}" for s in used)
         return await self.card(run, at, "This is more than a small job, so it becomes a card", live, found)
 
     async def card(self, run: Run, at: Caller, why: str, live: Live, found: str = "") -> Next:
-        reply = await self.brain.think(at, prompts.write_card(run, found), schema=cards.schema(), model=run.model, effort=LOW, live=live)
+        reply = await self.brain.think(at, prompts.write_card(run, found), schema=cards.schema(), model=run.work_model, effort=LOW, live=live)
         written, missing = cards.cards_from(json.loads(reply.text), run)
         if not written:
             return "This needs an app that is not connected", [], cards.tell([], [], missing), {}
