@@ -1,0 +1,16 @@
+name: Link check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  link-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --hidden --include-fragments --no-progress '*.md' '**/*.md'
+          fail: true

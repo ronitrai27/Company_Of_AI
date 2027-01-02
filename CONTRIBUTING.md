@@ -29,6 +29,7 @@ CI runs these on every pull request.
 | Web app | in `client/`: `pnpm lint`, `pnpm build`, `pnpm exec tsc --noEmit` |
 | Database, agents, worker | in the repo root: `docker compose up -d --build --wait` starts everything from zero |
 | Rust | in `server/`: `cargo test` (or the Docker command in [server/README.md](server/README.md)) |
+| Docs links | CI checks internal links in Markdown files (link check workflow) |
 
 ## Rules that are not negotiable
 
