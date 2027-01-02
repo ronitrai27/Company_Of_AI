@@ -1,5 +1,5 @@
 // The apps of the company in an agent's panel, three in a row. An app is connected once for everyone; a card opens
-// which of its tools this agent has. The Researcher's own apps are always there, with Connect on the ones that are not yet.
+// which of its tools this agent has. An agent's own apps are always there, with Connect on the ones that are not yet.
 import { Pencil, Plug, Plus, RotateCw } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
@@ -22,7 +22,10 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
       connections &&
       (only || connections.some((c) => c.slug === slug)),
   );
-  const ownApps = apps.some((app) => app.only);
+  // an agent with only apps of its own has no more to connect
+  const moreToConnect = APPS.some(
+    (app) => !app.only && canUse(agent.job, app.slug),
+  );
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -111,14 +114,14 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
                 ) : (
                   <span className="text-xs text-neutral-600 tabular-nums">
                     {data
-                      ? `${onOf(app.slug).length} of ${toolsOf(app.slug).length} tools on`
-                      : `${toolsOf(app.slug).length} tools`}
+                      ? `${onOf(app.slug).length} of ${toolsOf(app.slug, agent.job).length} tools on`
+                      : `${toolsOf(app.slug, agent.job).length} tools`}
                   </span>
                 )}
               </button>
             </li>
           ))}
-          {!ownApps && (
+          {moreToConnect && (
             <li>
               <button
                 type="button"

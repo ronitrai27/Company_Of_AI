@@ -20,10 +20,17 @@ export async function GET(request: Request) {
     loadTools(me.tenantId, id),
     loadSettings(me.tenantId),
   ]);
-  const { drafts, edits, send, delete: remove } = settings ?? DEFAULTS;
+  const {
+    drafts,
+    edits,
+    send,
+    post,
+    spend,
+    delete: remove,
+  } = settings ?? DEFAULTS;
   return Response.json({
     tools,
-    modes: { drafts, edits, send, delete: remove },
+    modes: { drafts, edits, send, post, spend, delete: remove },
   });
 }
 
@@ -33,7 +40,7 @@ export async function PUT(request: Request) {
 
   const body = await request.json().catch(() => null);
   const agent = findAgent(body?.agent);
-  const known = toolsOf(body?.app);
+  const known = toolsOf(body?.app, agent?.job);
   const { tools } = body ?? {};
   if (
     !agent ||

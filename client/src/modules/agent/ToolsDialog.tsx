@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { APPS, type App, logoOf } from "@/modules/connections/apps";
 import { useConnections } from "@/modules/connections/store";
 import {
-  APP_TOOLS,
+  groupsOf,
+  isFree,
   type SavedTools,
   type ToolGroup,
   type ToolKind,
@@ -115,8 +116,8 @@ export function ToolsDialog({
                 {app.name}
               </h2>
               <p className="truncate text-xs text-neutral-600 tabular-nums">
-                {on.length} of {toolsOf(app.slug).length} tools on for{" "}
-                {agent.name}
+                {on.length} of {toolsOf(app.slug, agent.job).length} tools on
+                for {agent.name}
               </p>
             </div>
           </div>
@@ -170,7 +171,7 @@ export function ToolsDialog({
 
         {/* the groups flow into columns, so a whole app fits without scrolling */}
         <div className="min-h-0 gap-4 overflow-y-auto px-4 pt-4 sm:columns-2 md:columns-3">
-          {APP_TOOLS[app.slug].map((group) => (
+          {groupsOf(app.slug, agent.job).map((group) => (
             <Group
               key={group.title}
               group={group}
@@ -181,6 +182,7 @@ export function ToolsDialog({
               }
               on={on}
               set={set}
+              free={(tool) => isFree(agent.job, tool)}
             />
           ))}
         </div>
@@ -215,12 +217,15 @@ function Group({
   hint,
   on,
   set,
+  free,
 }: {
   group: ToolGroup;
   /** what Settings says about this kind of action */
   hint: string;
   on: string[];
   set: (tools: string[], value: boolean) => void;
+  /** used without asking, whatever Settings says about its kind */
+  free: (tool: string) => boolean;
 }) {
   const tools = Object.keys(group.tools);
   const all = tools.every((tool) => on.includes(tool));
@@ -248,6 +253,11 @@ function Group({
           >
             <span className="text-[13px] leading-snug">
               {group.tools[tool]}
+              {group.kind !== "read" && free(tool) && (
+                <span className="block text-xs text-neutral-600">
+                  {MODE.allow}
+                </span>
+              )}
             </span>
             <span className="shrink-0">
               <Switch

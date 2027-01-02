@@ -90,6 +90,7 @@ impl Agent {
         match &self.tools {
             Some(on) => on.contains(&tool.name),
             // What a role starts with. The same rule is in client/src/modules/connections/tools.ts, which shows it.
+            None if tool.is_free_for(&self.role) => true,
             None if tool.is_own_app() => tool.kind == Kind::Read, // `allowed` has checked the role
             None => self.role.eq_ignore_ascii_case("manager") && tool.kind != Kind::Delete,
         }
@@ -99,7 +100,7 @@ impl Agent {
 /// Some tools that change things can also delete them, through an argument. Then they count as deleting,
 /// or "edit" would be a way around "delete".
 pub fn real_kind(tool: &Tool, args: &Value) -> Kind {
-    if tool.app.as_deref() == Some("googledocs") && tool.kind == Kind::Edit && has_picture(args) {
+    if tool.kind == Kind::Edit && (tool.app.as_deref() == Some("googledocs") && has_picture(args) || reaches_people(tool, args)) {
         return Kind::Send;
     }
     let deletes = match tool.name.as_str() {
@@ -109,6 +110,24 @@ pub fn real_kind(tool: &Tool, args: &Value) -> Kind {
         _ => tool.kind == Kind::Edit && has_delete(args),
     };
     if deletes { Kind::Delete } else { tool.kind }
+}
+
+/// Adding the leads it found to the company's own CRM or Notion does not wait for a yes (`free_for` in tools.json).
+/// Not when the call does more than that: it deletes, or it puts in a picture, which is fetched from its address.
+pub fn saves_leads(tool: &Tool, args: &Value, role: &str) -> bool {
+    tool.is_free_for(role) && real_kind(tool, args) == tool.kind && !has_picture(args)
+}
+
+/// A meeting with guests emails them an invitation, and a sequence made switched on starts emailing people.
+fn reaches_people(tool: &Tool, args: &Value) -> bool {
+    match tool.app.as_deref() {
+        Some("googlecalendar") => {
+            let guests = &args["attendees"];
+            !(guests.is_null() || guests.as_array().is_some_and(Vec::is_empty) || guests.as_str() == Some(""))
+        }
+        Some("apollo") => args["active"] == true || args["active"] == "true",
+        _ => false,
+    }
 }
 
 /// Words are replaced by nothing, or a pattern decides which words, or the whole document is replaced by nothing.
@@ -259,7 +278,20 @@ mod tests {
         for tool in ["gmail_trash", "notion_delete_page"] {
             assert!(ask(tool, "Manager", None).unwrap_err().contains("switched off"), "{tool}");
         }
-        assert!(ask("notion_search", "GTM", None).unwrap_err().contains("switched off"));
+        assert!(ask("notion_read", "GTM", None).unwrap_err().contains("switched off"));
+    }
+
+    #[test]
+    fn the_gtm_agent_saves_leads_without_asking() {
+        let tools = tools::load().unwrap();
+        let saves = |tool: &str, args: &str, role: &str| saves_leads(&tools[tool], &serde_json::from_str(args).unwrap(), role);
+        assert!(ask("notion_add_row", "GTM", None).is_ok());
+        assert!(ask("notion_update_row", "GTM", None).unwrap_err().contains("switched off"));
+        assert!(saves("notion_add_row", r#"{ "database_id": "1" }"#, "GTM"));
+        assert!(saves("hubspot_create_contact", r#"{ "email": "a@b.co" }"#, "GTM"));
+        assert!(!saves("notion_add_row", r#"{ "database_id": "1" }"#, "Manager"), "the Manager still asks");
+        assert!(!saves("notion_create_page", r#"{ "markdown": "![x](https://a.b/c.png)" }"#, "GTM"), "a picture is fetched");
+        assert!(!saves("notion_upsert_rows", r#"{ "items": [{ "update": { "archived": true } }] }"#, "GTM"), "that deletes");
     }
 
     #[test]
@@ -315,6 +347,22 @@ mod tests {
         ] {
             assert_eq!(real_kind(&tools[tool], &serde_json::from_str(args).unwrap()), is, "{tool} {args}");
         }
+    }
+
+    #[test]
+    fn inviting_people_counts_as_sending() {
+        let tools = tools::load().unwrap();
+        let kind = |args: &str| real_kind(&tools["googlecalendar_create_meeting"], &serde_json::from_str(args).unwrap());
+        assert_eq!(kind(r#"{ "summary": "Focus", "attendees": [] }"#), Kind::Edit);
+        assert_eq!(kind(r#"{ "summary": "Demo", "attendees": ["a@b.org"] }"#), Kind::Send);
+    }
+
+    #[test]
+    fn the_gtm_agent_starts_by_reading_its_own_apps_only() {
+        assert!(ask("apollo_search_people", "GTM", None).is_ok());
+        assert!(ask("apollo_find_email", "GTM", None).unwrap_err().contains("switched off"), "credits");
+        assert!(ask("hubspot_update_contact", "GTM", None).unwrap_err().contains("switched off"));
+        assert!(ask("hubspot_search_contacts", "Manager", None).unwrap_err().contains("not a tool of"));
     }
 
     #[test]

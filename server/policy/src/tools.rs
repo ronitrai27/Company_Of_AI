@@ -50,6 +50,9 @@ pub struct Tool {
     pub app: Option<String>,
     /// What Composio calls it.
     pub composio: Option<String>,
+    /// Roles that have it from the start and use it without asking, such as the GTM agent saving the leads it found.
+    #[serde(default)]
+    pub free_for: Vec<String>,
 }
 
 impl Tool {
@@ -60,9 +63,13 @@ impl Tool {
         }
     }
 
-    /// Its app belongs to one role alone, such as Reddit to the Researcher.
+    pub fn is_free_for(&self, role: &str) -> bool {
+        self.free_for.iter().any(|r| r.eq_ignore_ascii_case(role))
+    }
+
+    /// Its app is for specialists only, such as Reddit for the Researcher and the GTM agent. The Manager's apps are shared.
     pub fn is_own_app(&self) -> bool {
-        self.app.is_some() && matches!(&self.roles, Roles::Only(roles) if roles.len() == 1)
+        self.app.is_some() && matches!(&self.roles, Roles::Only(roles) if !roles.iter().any(|r| r.eq_ignore_ascii_case("manager")))
     }
 }
 

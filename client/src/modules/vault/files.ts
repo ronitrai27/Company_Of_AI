@@ -1,4 +1,4 @@
-// What a file in the Vault looks like, and the rules for one. Every kind keeps its text as Markdown (make.ts). Contract: shared/vault-file.schema.json
+// What a file in the Vault looks like, and the rules for one. Every kind keeps its text as Markdown (make.ts), but .csv is CSV. Contract: shared/vault-file.schema.json
 export type VaultFile = {
   name: string;
   content: string;
@@ -16,7 +16,7 @@ export function parseVaultFile(value: unknown): VaultFile | null {
   const { name, content, updatedAt } = value as Record<string, unknown>;
   if (
     typeof name !== "string" ||
-    !/^[a-z0-9][a-z0-9-]{0,60}\.(md|txt|pdf|docx)$/.test(name)
+    !/^[a-z0-9][a-z0-9-]{0,60}\.(md|txt|pdf|docx|csv)$/.test(name)
   )
     return null;
   if (typeof content !== "string" || !content.trim()) return null;

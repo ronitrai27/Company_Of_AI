@@ -8,6 +8,7 @@
 //! | search_papers  | arXiv, for a few words   | Tavily on arxiv.org |
 //! | search_patents | Tavily on patents.google.com, for a description | SerpApi (Google Patents) |
 //! | search_law     | Tavily on official sites |                     |
+//! | search_maps    | SerpApi (Google Maps) |                        |
 //! | read_page      | Firecrawl                | Tavily. For a patent SerpApi: its claims |
 //!
 //! Tavily finds by meaning, arXiv and SerpApi by exact words. So a long description of a paper goes to Tavily first, and a
@@ -108,8 +109,9 @@ impl Job {
         if !(2..=400).contains(&args.query.chars().count()) {
             return Err(Error::BadRequest("query must have 2 to 400 characters".into()));
         }
-        if !(1..=10).contains(&args.results) || args.days.is_some_and(|d| !(1..=3650).contains(&d)) {
-            return Err(Error::BadRequest("results must be 1 to 10, days 1 to 3650".into()));
+        let most = if tool == "search_maps" { 20 } else { 10 }; // Maps gives 20 businesses for the price of one search
+        if !(1..=most).contains(&args.results) || args.days.is_some_and(|d| !(1..=3650).contains(&d)) {
+            return Err(Error::BadRequest(format!("results must be 1 to {most}, days 1 to 3650")));
         }
         Ok(Job::Search { tool: tool.into(), args })
     }
@@ -130,6 +132,7 @@ impl Job {
             Job::Search { tool, .. } => match tool.as_str() {
                 "search_papers" | "search_law" => TAVILY_SEARCH,
                 "search_patents" => SERPAPI_SEARCH + TAVILY_SEARCH,
+                "search_maps" => SERPAPI_SEARCH,
                 _ => TAVILY_SEARCH + FIRECRAWL_SEARCH,
             },
         }
@@ -196,6 +199,7 @@ impl Web {
                     or_backup(self.tavily(args, "general", &["arxiv.org"], blocked), self.arxiv(args)).await?
                 }
                 "search_papers" => or_backup(self.arxiv(args), self.tavily(args, "general", &["arxiv.org"], blocked)).await?,
+                "search_maps" => self.serpapi_maps(args).await?,
                 "search_patents" if is_exact(&args.query) => or_backup(self.serpapi(args), self.tavily(args, "general", &[PATENTS], blocked)).await?,
                 "search_patents" => or_backup(self.tavily(args, "general", &[PATENTS], blocked), self.serpapi(args)).await?,
                 "search_law" => self.tavily(args, "general", &OFFICIAL, blocked).await?,
@@ -315,6 +319,26 @@ impl Web {
         };
         let pages = vec![page(word("url").unwrap_or_else(|| url.to_owned()), word("title"), Some(text), None)];
         Ok(Found { provider: "tavily", usd: TAVILY_READ, pages })
+    }
+
+    /// Businesses on Google Maps: name, address, phone and website.
+    async fn serpapi_maps(&self, args: &SearchArgs) -> Result<Found, Error> {
+        let request = self.http.get(format!("{}/search", self.urls.serpapi)).query(&[
+            ("engine", "google_maps"),
+            ("type", "search"),
+            ("q", &args.query),
+            ("api_key", &self.keys.serpapi),
+        ]);
+        let reply: Value = read_json("serpapi", &self.keys.serpapi, request).await?;
+        let pages = reply["local_results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(reply["place_results"].as_object().map(|_| &reply["place_results"])) // a search that names one business
+            .filter_map(business)
+            .take(args.results)
+            .collect();
+        Ok(Found { provider: "serpapi", usd: SERPAPI_SEARCH, pages })
     }
 
     async fn serpapi(&self, args: &SearchArgs) -> Result<Found, Error> {
@@ -526,6 +550,20 @@ fn arxiv_pages(xml: &str) -> Option<Vec<Page>> {
             })
             .collect(),
     )
+}
+
+/// One business of Google Maps as a page. Its address is its own website, or else its place on the map.
+fn business(hit: &Value) -> Option<Page> {
+    let title = hit["title"].as_str()?;
+    let on_map = || Some(format!("https://www.google.com/maps/place/?q=place_id:{}", hit["place_id"].as_str()?));
+    let website = hit["website"].as_str();
+    let url = website.map(str::to_owned).or_else(on_map)?;
+    let mut facts: Vec<String> = ["type", "address", "phone"].iter().filter_map(|name| Some(format!("{name}: {}", hit[*name].as_str()?))).collect();
+    if let Some(rating) = hit["rating"].as_f64() {
+        facts.push(format!("rating: {rating} from {} reviews", hit["reviews"].as_u64().unwrap_or(0)));
+    }
+    facts.push(format!("website: {}", website.unwrap_or("none")));
+    Some(Page { url, title: title.to_owned(), text: facts.join("; "), date: None })
 }
 
 #[cfg(test)]

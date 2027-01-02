@@ -18,6 +18,7 @@ import {
 import { Markdown as Report } from "@/modules/activity/Markdown";
 import { itemIn, pictureOf, slotOf } from "@/modules/office/decor";
 import { useLook } from "@/modules/office/look";
+import { Csv } from "./Csv";
 import { COMPANY_INFO, MAX_CONTENT, type VaultFile } from "./files";
 import { Markdown } from "./Markdown";
 import { useOfficeDialog } from "./store";
@@ -247,6 +248,8 @@ export function VaultDialog({
                 <article className="rounded-2xl border border-neutral-300 bg-white p-6">
                   {file.name === COMPANY_INFO ? (
                     <Markdown text={file.content} />
+                  ) : file.name.endsWith(".csv") ? (
+                    <Csv text={file.content} />
                   ) : (
                     <Report text={file.content} />
                   )}
