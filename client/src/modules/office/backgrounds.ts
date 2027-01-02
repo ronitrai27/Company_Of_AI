@@ -1,5 +1,6 @@
 /** What is behind the rooms. The pictures are in public/backgrounds (most come from scripts/build-backgrounds.py).
- *  "custom" is the user's own picture, see upload.ts. */
+ *  "custom" is the user's own picture, see upload.ts.
+ *  A design code (officeCode.ts) stores the position in this list: only add at the end, never move or remove. */
 export const BACKGROUNDS = [
   { id: "sky", name: "Sky" },
   { id: "sunrise", name: "Sunrise" },
