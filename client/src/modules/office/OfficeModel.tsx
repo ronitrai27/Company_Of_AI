@@ -7,15 +7,29 @@
 // is drawn on top here, at the same coordinates as the Blender layout.
 import { RoundedBox, useGLTF } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
-import { type Group, type MeshBasicMaterial, PlaneGeometry } from "three";
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+import {
+  type Group,
+  type Mesh,
+  type MeshBasicMaterial,
+  PlaneGeometry,
+} from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useBoard } from "@/modules/board/store";
 import { BoardBadges } from "./BoardBadges";
 import { useBakedMeshes, useCutaway } from "./baked";
 import { Clock } from "./Clock";
+import { coverOf, modelOf, type SurfaceId } from "./decor";
 import { useHover } from "./hover";
 import { Label } from "./Label";
+import { useLook } from "./look";
+import { SkipBroken } from "./OfficeDecor";
 import {
   canvasTexture,
   drawBoard,
@@ -134,6 +148,8 @@ export function OfficeModel({
       {labels && (
         <BoardBadges at={[-1.75, 2.74, WALL_Z + 0.1]} onOpen={onBoard} />
       )}
+      <Cover surface="wall" room={meshes} />
+      <Cover surface="floor" room={meshes} />
       <Boards />
       <DoorExtras wiggle={lockWiggle} />
       <Screens />
@@ -141,6 +157,48 @@ export function OfficeModel({
       <GlassPanes />
     </group>
   );
+}
+
+/** Other walls or another floor, if the user picked one. While it loads, the one from before stays. */
+function Cover({
+  surface,
+  room,
+}: {
+  surface: SurfaceId;
+  room: Record<string, Mesh>;
+}) {
+  const item = useDeferredValue(useLook((s) => coverOf(surface, s.placed)));
+  if (item === "original") return null;
+  return (
+    <SkipBroken key={item}>
+      <CoverModel url={modelOf(surface, item)} room={room} />
+    </SkipBroken>
+  );
+}
+
+/** Takes the place of the meshes of the room that have the same names. */
+function CoverModel({
+  url,
+  room,
+}: {
+  url: string;
+  room: Record<string, Mesh>;
+}) {
+  const { scene } = useGLTF(url);
+  const meshes = useBakedMeshes(scene);
+  const invalidate = useThree((s) => s.invalidate);
+  useCutaway(meshes, LEFT_ONLY, RIGHT_ONLY);
+  useLayoutEffect(() => {
+    // the material, not the mesh: useCutaway shows and hides the meshes
+    const show = (on: boolean) => {
+      for (const name of Object.keys(meshes))
+        if (room[name]) (room[name].material as MeshBasicMaterial).visible = on;
+      invalidate();
+    };
+    show(false);
+    return () => show(true);
+  }, [meshes, room, invalidate]);
+  return <primitive object={scene} />;
 }
 
 function Boards() {
