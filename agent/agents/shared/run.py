@@ -67,7 +67,8 @@ class Run:
     name: str = ""
     kind: str = "chat"  # chat: somebody waits for the answer. background: it has time
     depth: str = "neutral"  # or deep: how much a research looks at. Only the Researcher has it
-    model: str = ""  # what the founder chose on the agent's page. Empty: the default
+    model: str = ""  # the conversational model of the agent's page: it answers and decides what a message needs. Empty: the default
+    work_model: str = ""  # the execution model: it does the work. The same as `model` when none was chosen
     wishes: str = ""  # the instructions the founder wrote there
     apps: dict[str, list[str]] = field(default_factory=dict)  # app -> the tools that are on, see tools/__init__.py
     linked: dict[str, str] | None = None  # app -> connected or expired, looked up for every message. None: not known
@@ -79,6 +80,7 @@ class Run:
     work: list[str] = field(default_factory=list)  # what this agent did in the background, the newest first
     going: dict[UUID, str] = field(default_factory=dict)  # background runs of this chat that have just started: title and task
     company: str = ""  # what the founder told us about the company
+    vault: list[str] = field(default_factory=list)  # names of the files in the Vault, the newest first
 
 
 @dataclass(frozen=True)
