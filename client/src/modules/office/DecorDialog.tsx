@@ -1,6 +1,7 @@
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, Download, Upload, X } from "lucide-react";
 import Image from "next/image";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ChangeEvent, type ReactNode, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { Dropdown } from "@/modules/agent/Dropdown";
 import { Picture } from "@/modules/shell/Picture";
 import {
@@ -13,6 +14,7 @@ import {
   slotOf,
 } from "./decor";
 import { useLook } from "./look";
+import { parseOfficeDesign, serializeOfficeDesign } from "./officeDesign";
 
 /** Small, over the top right of the office: what can stand in the picked place. The list at the top goes to any place that can be changed, Next to the following one. */
 export function DecorDialog({
@@ -50,6 +52,57 @@ export function DecorDialog({
       ),
     };
   });
+
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function exportDesign() {
+    try {
+      const { placed, background } = useLook.getState();
+      const text = serializeOfficeDesign(placed, background);
+      const url = URL.createObjectURL(
+        new Blob([text], { type: "application/json" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "office-design.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error("Couldn't export your office design.");
+    }
+  }
+
+  async function importDesign(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+
+    if (file.size > 64 * 1024) {
+      toast.error("This design file is too large.");
+      return;
+    }
+
+    try {
+      const { design, skipped } = parseOfficeDesign(await file.text());
+
+      const message = skipped
+        ? `Replace your current office design? ${skipped} unsupported decorations will be skipped.`
+        : "Replace your current office design?";
+
+      if (!window.confirm(message)) return;
+
+      if (!useLook.getState().replaceDesign(design)) {
+        toast.error("Your office is not ready yet. Try again.");
+        return;
+      }
+
+      toast.success("Office design applied.");
+    } catch {
+      toast.error("Invalid office design file. Your office has not changed.");
+    }
+  }
 
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus({ preventScroll: true }), []);
@@ -123,6 +176,31 @@ export function DecorDialog({
       </ul>
 
       <footer className="border-t border-neutral-300 px-4 py-3">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          onChange={importDesign}
+          hidden
+        />
+        <div className="mb-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={exportDesign}
+            className="flex h-10 items-center justify-center gap-2 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-900 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
+          >
+            <Download className="size-4" aria-hidden="true" />
+            Export design
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="flex h-10 items-center justify-center gap-2 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-900 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
+          >
+            <Upload className="size-4" aria-hidden="true" />
+            Import design
+          </button>
+        </div>
         <button
           type="button"
           onClick={() => onPick(next.id)}

@@ -8,6 +8,7 @@ import {
   isBackground,
 } from "./backgrounds";
 import type { SlotId } from "./decor";
+import type { OfficeDesign } from "./officeDesign";
 
 type Look = {
   placed: Partial<Record<SlotId, string | null>>;
@@ -37,12 +38,22 @@ export const useLook = create<
   Look & {
     place: (slot: SlotId, item: string | null) => void;
     setBackground: (background: Look["background"]) => void;
+    replaceDesign: (design: OfficeDesign) => boolean;
   }
 >()((set) => ({
   ...DEFAULT,
   place: (slot, item) => {
     set((s) => ({ placed: { ...s.placed, [slot]: item } }));
     save();
+  },
+  replaceDesign: (design) => {
+    if (!loaded) return false;
+    set((s) => ({
+      placed: design.placed,
+      background: design.background ?? s.background,
+    }));
+    save();
+    return true;
   },
   setBackground: (background) => {
     set({ background });

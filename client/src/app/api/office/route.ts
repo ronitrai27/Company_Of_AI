@@ -2,18 +2,7 @@
 import { owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import { isBackground } from "@/modules/office/backgrounds";
-import { ITEMS, SLOTS } from "@/modules/office/decor";
-
-/** Only known places, each with something that can stand there. */
-function isPlaced(value: unknown): value is Record<string, string | null> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  return Object.entries(value).every(([id, item]) => {
-    const slot = SLOTS.find((s) => s.id === id);
-    if (!slot) return false;
-    if (item === null) return Boolean(slot.removable);
-    return ITEMS[slot.kind].some((i) => i.id === item);
-  });
-}
+import { isPlaced } from "@/modules/office/officeDesign";
 
 export async function GET() {
   const me = await owner();
