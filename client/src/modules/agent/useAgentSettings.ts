@@ -4,7 +4,20 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
-import { type AgentSettings, DEFAULT_VOICE, DEPTHS, MODELS } from "./options";
+import {
+  type AddedModel,
+  type AgentSettings,
+  DEFAULT_VOICE,
+  DEPTHS,
+  MODELS,
+} from "./options";
+
+type Models = {
+  added: string[];
+  /** model -> the key in .env it needs and does not have */
+  missing: Record<string, string>;
+  fallback: string;
+};
 
 type Row = AgentSettings & { id: AgentId; revoked: boolean };
 type Saved = Partial<Record<AgentId, Partial<Row>>>;
@@ -13,7 +26,23 @@ const useSaved = create<{
   saved: Saved;
   /** "failed": saving from the defaults would overwrite what is stored */
   state: "loading" | "loaded" | "failed";
-}>(() => ({ saved: {}, state: "loading" }));
+  /** api/models */
+  models: Models;
+}>(() => ({
+  saved: {},
+  state: "loading",
+  models: { added: [], missing: {}, fallback: MODELS[0].id },
+}));
+
+export const useModels = () => useSaved((s) => s.models);
+
+const loadModels = () =>
+  fetch("/api/models")
+    .then(async (res) => {
+      if (!res.ok) throw new Error(await res.text());
+      useSaved.setState({ models: await res.json() });
+    })
+    .catch(() => toast.error("Couldn't load the models. Reload the page."));
 
 const load = () =>
   fetch("/api/agents")
@@ -35,17 +64,39 @@ const put = (id: AgentId, part: Partial<Row>) =>
     saved: { ...saved, [id]: { ...saved[id], ...part } },
   }));
 
-const send = async (method: "PUT" | "PATCH", body: object) => {
-  const res = await fetch("/api/agents", {
-    method,
-    body: JSON.stringify(body),
+const request = (method: "PUT" | "PATCH", body: object) =>
+  fetch("/api/agents", { method, body: JSON.stringify(body) }).catch(
+    () => null,
+  );
+
+const send = async (method: "PUT" | "PATCH", body: object) =>
+  (await request(method, body))?.ok ?? false;
+
+/** The id of the added model, or why it could not be added. */
+export async function addModel(
+  model: AddedModel,
+): Promise<{ id: string } | { why: string }> {
+  const res = await fetch("/api/models", {
+    method: "POST",
+    body: JSON.stringify(model),
   }).catch(() => null);
-  return res?.ok ?? false;
-};
+  if (!res?.ok)
+    return {
+      why:
+        res?.status === 422 ? await res.text() : "Couldn't add it. Try again.",
+    };
+  const { id } = await res.json();
+  await loadModels();
+  return { id };
+}
 
 async function save(id: AgentId, settings: AgentSettings) {
-  if (!(await send("PUT", { id, ...settings }))) {
-    toast.error("Couldn't save. Try again.");
+  const res = await request("PUT", { id, ...settings });
+  if (!res?.ok) {
+    // 422: a model can't be used, and the answer says why
+    toast.error(
+      res?.status === 422 ? await res.text() : "Couldn't save. Try again.",
+    );
     return false;
   }
   put(id, settings);
@@ -54,9 +105,10 @@ async function save(id: AgentId, settings: AgentSettings) {
 }
 
 export function useAgentSettings() {
-  const { saved, state } = useSaved();
+  const { saved, state, models } = useSaved();
   useEffect(() => {
     load();
+    loadModels();
   }, []);
 
   const team = AGENTS.map((a) => ({
@@ -69,7 +121,8 @@ export function useAgentSettings() {
   const settingsOf = (id: AgentId): AgentSettings => ({
     name: nameOf(id),
     voice: saved[id]?.voice ?? DEFAULT_VOICE[id],
-    model: saved[id]?.model ?? MODELS[0].id,
+    model: saved[id]?.model ?? models.fallback,
+    workModel: saved[id]?.workModel ?? "",
     instructions: saved[id]?.instructions ?? "",
     depth: saved[id]?.depth ?? DEPTHS[0].id,
   });
