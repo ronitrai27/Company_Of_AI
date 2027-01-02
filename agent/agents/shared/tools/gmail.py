@@ -129,9 +129,11 @@ def writing(app: App) -> list[BaseTool]:
         return await app.do("gmail_edit_draft", args, tool_call_id, "the draft is changed, not sent")
 
     @tool
-    async def gmail_send(to: People, subject: str, body: str, tool_call_id: CallId, cc: People | None = None) -> str:
-        """Send a new email. It can't be taken back. `body` is plain text."""
-        return await app.do("gmail_send", write(to, cc, subject, body), tool_call_id, "the email is sent")
+    async def gmail_send(
+        to: People, subject: str, body: str, tool_call_id: CallId, cc: People | None = None, vault_files: list[str] | None = None
+    ) -> str:
+        """Send a new email. It can't be taken back. `body` is plain text. `vault_files`: names of files in the Vault to attach."""
+        return await app.do("gmail_send", write(to, cc, subject, body) | {"vault_files": vault_files or None}, tool_call_id, "the email is sent")
 
     @tool
     async def gmail_reply(thread_id: str, to: People, body: str, tool_call_id: CallId) -> str:

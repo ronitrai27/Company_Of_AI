@@ -27,6 +27,10 @@ GOOD_FOR = {
     "gmail": "emails people wrote to us, drafts, labels, invoices, and the email addresses of people",
     "notion": "the company's own boards and lists of leads, customers, tasks and research, and pages with plans and notes",
     "googledocs": "the company's written documents: specs, reports, proposals, contracts and meeting notes, and who can open them",
+    "googlecalendar": "the calendar: meetings, free times, and who is invited",
+    "calendly": "booking links, who booked a time, and cancelled meetings",
+    "googlesheets": "spreadsheets: reading, adding and changing rows",
+    "fathom": "notes, transcripts and action items of recorded meetings",
     "web": "the public web: weather, news, prices, other companies, papers, places",
 }
 
