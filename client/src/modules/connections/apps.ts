@@ -10,7 +10,7 @@ export type App = {
   /** Set for apps without a login page: they give out a key, which the user types on Composio's page. */
   key?: "API_KEY" | "BEARER_TOKEN";
   /** Set when only specialists use it. The others never see it in their panel. */
-  only?: ("Researcher" | "GTM")[];
+  only?: ("Manager" | "Researcher" | "GTM")[];
   /** Roles that don't get it, although others do. */
   without?: "GTM"[];
 };
@@ -24,7 +24,7 @@ export const APPS: App[] = [
     slug: "googlesheets",
     name: "Google Sheets",
     about: "Spreadsheets",
-    only: ["GTM"],
+    only: ["Manager", "GTM"],
   },
   {
     slug: "hubspot",
@@ -48,9 +48,14 @@ export const APPS: App[] = [
     slug: "googlecalendar",
     name: "Google Calendar",
     about: "Meetings",
-    only: ["GTM"],
+    only: ["Manager", "GTM"],
   },
-  { slug: "calendly", name: "Calendly", about: "Booking links", only: ["GTM"] },
+  {
+    slug: "calendly",
+    name: "Calendly",
+    about: "Booking links",
+    only: ["Manager", "GTM"],
+  },
   {
     slug: "apollo",
     name: "Apollo",
@@ -65,7 +70,12 @@ export const APPS: App[] = [
     key: "API_KEY",
     only: ["GTM"],
   },
-  { slug: "fathom", name: "Fathom", about: "Meeting notes", only: ["GTM"] },
+  {
+    slug: "fathom",
+    name: "Fathom",
+    about: "Meeting notes",
+    only: ["Manager", "GTM"],
+  },
   { slug: "jira", name: "Jira", about: "Issues and projects" },
   {
     slug: "googledocs",

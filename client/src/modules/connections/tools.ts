@@ -676,6 +676,46 @@ const FREE: Record<string, string[]> = {
     "googlesheets_add_tab",
     "googlesheets_add_rows",
     "googlesheets_upsert_rows",
+    "googlecalendar_find_meetings",
+    "googlecalendar_all_meetings",
+    "googlecalendar_read_meeting",
+    "googlecalendar_repeats",
+    "googlecalendar_free_times",
+    "googlecalendar_busy_times",
+    "googlecalendar_calendars",
+    "googlecalendar_calendar",
+    "googlecalendar_settings",
+    "googlecalendar_now",
+    "googlecalendar_me",
+    "googlecalendar_access",
+    "calendly_me",
+    "calendly_user",
+    "calendly_meetings",
+    "calendly_meeting",
+    "calendly_invitees",
+    "calendly_invitee",
+    "calendly_meeting_types",
+    "calendly_meeting_type",
+    "calendly_open_times",
+    "calendly_busy_times",
+    "calendly_working_hours",
+    "calendly_type_hours",
+    "calendly_forms",
+    "calendly_form_answers",
+    "calendly_no_show",
+    "calendly_places",
+    "fathom_meetings",
+    "fathom_summary",
+    "fathom_transcript",
+    "fathom_team_members",
+    "fathom_teams",
+    "googlesheets_search",
+    "googlesheets_about",
+    "googlesheets_tabs",
+    "googlesheets_read",
+    "googlesheets_read_many",
+    "googlesheets_find_row",
+    "googlesheets_totals",
   ],
 };
 
@@ -687,7 +727,8 @@ export const isFree = (role: string, tool: string) =>
  *  server/policy (rules.rs) and agent/agents/shared/tools follow the same rule. */
 export const startTools = (role: string, app: string) => {
   if (!canUse(role, app)) return [];
-  const own = Boolean(ownersOf(app));
+  const owners = ownersOf(app);
+  const own = Boolean(owners && !owners.includes("Manager"));
   return groupsOf(app, role).flatMap((group) =>
     Object.keys(group.tools).filter(
       (tool) =>
