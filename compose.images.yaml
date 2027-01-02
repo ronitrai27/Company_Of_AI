@@ -1,0 +1,26 @@
+# Added on top of compose.yaml to run the ready-built images of the newest release instead of building them here:
+#   docker compose -f compose.yaml -f compose.images.yaml up
+# The images are made by .github/workflows/release.yml. An older release: set AIKYA_VERSION, for example 0.1.0.
+services:
+  web:
+    image: ghcr.io/ronitrai27/aikya-web:${AIKYA_VERSION:-latest}
+    build: !reset null
+    pull_policy: always
+
+  policy:
+    image: ghcr.io/ronitrai27/aikya-policy:${AIKYA_VERSION:-latest}
+    build: !reset null
+    develop: !reset null
+    pull_policy: always
+
+  worker:
+    image: ghcr.io/ronitrai27/aikya-worker:${AIKYA_VERSION:-latest}
+    build: !reset null
+    develop: !reset null
+    pull_policy: always
+
+  voice:
+    image: ghcr.io/ronitrai27/aikya-voice:${AIKYA_VERSION:-latest}
+    build: !reset null
+    develop: !reset null
+    pull_policy: always
