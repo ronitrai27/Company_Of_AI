@@ -5,20 +5,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActivityPanel } from "@/modules/activity/store";
 import { useConnections } from "@/modules/connections/store";
-import { ActivityIcon, ConnectionsIcon } from "./icons";
+import { ActivityIcon, ConnectionsIcon, StyleIcon } from "./icons";
 import { NAV } from "./nav";
-import { useFullView } from "./store";
+import { useFullView, useStyleButton } from "./store";
 
 const button =
   "pointer-events-auto grid size-9 cursor-pointer place-items-center rounded-xl border border-neutral-300 bg-white outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 aria-expanded:bg-neutral-100";
 
-/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: connect your apps, and see what the agents do.
+/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: change the style of the office, connect your apps, and see what the agents do.
  *  In full view only the buttons on the right stay. */
 export default function Header() {
   const full = useFullView((s) => s.full);
   const openConnections = useConnections((s) => s.setOpen);
   const activity = useActivityPanel();
-  const parts = usePathname().split("/").filter(Boolean);
+  const askStyle = useStyleButton((s) => s.ask);
+  const path = usePathname();
+  const parts = path.split("/").filter(Boolean);
   const crumbs = parts.map((part, i) => {
     const href = `/${parts.slice(0, i + 1).join("/")}`;
     const name = part[0].toUpperCase() + part.slice(1).replaceAll("-", " ");
@@ -60,6 +62,18 @@ export default function Header() {
         </ol>
       </nav>
       <div className="flex gap-2">
+        {path === "/home" && (
+          <button
+            type="button"
+            aria-label="Change style"
+            title="Change style"
+            aria-haspopup="dialog"
+            onClick={askStyle}
+            className={button}
+          >
+            <StyleIcon className="size-6" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Connections"

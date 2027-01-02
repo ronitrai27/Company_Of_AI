@@ -254,7 +254,7 @@ export default function ViewControls({
               {/* with its name, so people find out that the office can be changed */}
               <button
                 type="button"
-                title="Change plants, paintings and furniture"
+                title="Change walls, floor, plants, paintings and furniture"
                 tabIndex={-1}
                 aria-expanded={decor}
                 onClick={() => {

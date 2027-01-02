@@ -84,6 +84,30 @@ export const ActivityIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+/** A paint roller: change how the office looks. */
+export const StyleIcon = ({ className }: IconProps) => (
+  <svg
+    viewBox="0 0 24 24"
+    className={className}
+    fill="#fff"
+    stroke="#475569"
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <path d="M17.5 5.6h3v5.9H12v3" fill="none" />
+    <rect x="3.2" y="2.4" width="14.3" height="6.4" rx="1.6" />
+    <rect x="10.1" y="14.3" width="3.8" height="7.5" rx="1.4" />
+    <path
+      d="M5.8 4.6h9.1M5.8 6.6h5.4M12 16.6v3"
+      fill="none"
+      stroke="#94a3b8"
+      strokeWidth="0.9"
+    />
+  </svg>
+);
+
 /** A standing page with lines on it: what was written down. */
 export const AuditIcon = ({ className }: IconProps) => (
   <Solid

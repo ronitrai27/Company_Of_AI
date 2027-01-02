@@ -1,9 +1,9 @@
-import { ArrowRight, Download, Upload, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import Image from "next/image";
-import { type ChangeEvent, type ReactNode, useEffect, useRef } from "react";
-import { toast } from "sonner";
+import { useEffect, useRef } from "react";
 import { Dropdown } from "@/modules/agent/Dropdown";
 import { Picture } from "@/modules/shell/Picture";
+import { Choice } from "./Choice";
 import {
   ITEMS,
   itemIn,
@@ -14,96 +14,20 @@ import {
   slotOf,
 } from "./decor";
 import { useLook } from "./look";
-import { parseOfficeDesign, serializeOfficeDesign } from "./officeDesign";
+import { OfficeStyle } from "./OfficeStyle";
 
-/** Small, over the top right of the office: what can stand in the picked place. The list at the top goes to any place that can be changed, Next to the following one. */
+/** Small, over the top right of the office. Style changes all of it at once, Items one place after the other. */
 export function DecorDialog({
   picked,
   onPick,
+  onStyle,
   onClose,
 }: {
-  picked: SlotId;
+  picked: SlotId | "style";
   onPick: (slot: SlotId) => void;
+  onStyle: () => void;
   onClose: () => void;
 }) {
-  const { placed, place } = useLook();
-  const slot = slotOf(picked);
-  const next = slotAfter(picked);
-  const now = itemIn(slot, placed);
-
-  // every place, with a picture and the name of what stands there now
-  const places = SLOTS.map((s) => {
-    const item = itemIn(s, placed);
-    return {
-      id: s.id,
-      name: s.name,
-      note: ITEMS[s.kind].find((i) => i.id === item)?.name ?? "Nothing",
-      icon: item ? (
-        <Image
-          src={pictureOf(s.kind, item)}
-          alt=""
-          width={320}
-          height={320}
-          unoptimized
-          className="size-6 shrink-0 object-contain"
-        />
-      ) : (
-        <span className="size-6 shrink-0 rounded-md border border-dashed border-neutral-300" />
-      ),
-    };
-  });
-
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  function exportDesign() {
-    try {
-      const { placed, background } = useLook.getState();
-      const text = serializeOfficeDesign(placed, background);
-      const url = URL.createObjectURL(
-        new Blob([text], { type: "application/json" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "office-design.json";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      toast.error("Couldn't export your office design.");
-    }
-  }
-
-  async function importDesign(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-
-    if (file.size > 64 * 1024) {
-      toast.error("This design file is too large.");
-      return;
-    }
-
-    try {
-      const { design, skipped } = parseOfficeDesign(await file.text());
-
-      const message = skipped
-        ? `Replace your current office design? ${skipped} unsupported decorations will be skipped.`
-        : "Replace your current office design?";
-
-      if (!window.confirm(message)) return;
-
-      if (!useLook.getState().replaceDesign(design)) {
-        toast.error("Your office is not ready yet. Try again.");
-        return;
-      }
-
-      toast.success("Office design applied.");
-    } catch {
-      toast.error("Invalid office design file. Your office has not changed.");
-    }
-  }
-
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus({ preventScroll: true }), []);
 
@@ -133,6 +57,87 @@ export function DecorDialog({
         </button>
       </header>
 
+      <div className="mx-4 mb-3 grid grid-cols-2 gap-1 rounded-xl bg-neutral-100 p-1">
+        <Tab on={picked === "style"} onClick={onStyle}>
+          Style
+        </Tab>
+        <Tab
+          on={picked !== "style"}
+          onClick={() => picked === "style" && onPick(SLOTS[0].id)}
+        >
+          Items
+        </Tab>
+      </div>
+
+      {picked === "style" ? (
+        <OfficeStyle />
+      ) : (
+        <Items picked={picked} onPick={onPick} />
+      )}
+    </div>
+  );
+}
+
+const Tab = ({
+  on,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  onClick: () => void;
+  children: string;
+}) => (
+  <button
+    type="button"
+    aria-pressed={on}
+    onClick={onClick}
+    className={`h-8 cursor-pointer rounded-lg text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+      on
+        ? "bg-white text-neutral-900 shadow-sm"
+        : "text-neutral-600 hover:text-neutral-900"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+/** What can stand in the picked place. The list at the top goes to any place that can be changed, Next to the following one. */
+function Items({
+  picked,
+  onPick,
+}: {
+  picked: SlotId;
+  onPick: (slot: SlotId) => void;
+}) {
+  const { placed, place } = useLook();
+  const slot = slotOf(picked);
+  const next = slotAfter(picked);
+  const now = itemIn(slot, placed);
+
+  // every place, with a picture and the name of what stands there now
+  const places = SLOTS.map((s) => {
+    const item = itemIn(s, placed);
+    return {
+      id: s.id,
+      name: s.name,
+      note: ITEMS[s.kind].find((i) => i.id === item)?.name ?? "Nothing",
+      icon: item ? (
+        <Image
+          src={pictureOf(s.kind, item)}
+          alt=""
+          width={320}
+          height={320}
+          unoptimized
+          className="size-6 shrink-0 object-contain"
+        />
+      ) : (
+        <span className="size-6 shrink-0 rounded-md border border-dashed border-neutral-300" />
+      ),
+    };
+  });
+
+  return (
+    <>
       <div className="px-4 pb-3">
         <Dropdown
           id="decor-place"
@@ -176,31 +181,6 @@ export function DecorDialog({
       </ul>
 
       <footer className="border-t border-neutral-300 px-4 py-3">
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          onChange={importDesign}
-          hidden
-        />
-        <div className="mb-2 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={exportDesign}
-            className="flex h-10 items-center justify-center gap-2 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-900 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
-          >
-            <Download className="size-4" aria-hidden="true" />
-            Export design
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            className="flex h-10 items-center justify-center gap-2 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-900 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
-          >
-            <Upload className="size-4" aria-hidden="true" />
-            Import design
-          </button>
-        </div>
         <button
           type="button"
           onClick={() => onPick(next.id)}
@@ -210,38 +190,6 @@ export function DecorDialog({
           <ArrowRight className="size-4" aria-hidden="true" />
         </button>
       </footer>
-    </div>
+    </>
   );
 }
-
-const Choice = ({
-  on,
-  name,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  name: string;
-  onClick: () => void;
-  children: ReactNode;
-}) => (
-  <li>
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`group w-full cursor-pointer rounded-xl border p-1 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-        on
-          ? "border-neutral-900"
-          : "border-neutral-300 hover:border-neutral-400"
-      }`}
-    >
-      <span className="relative block aspect-square rounded-lg bg-neutral-100 p-1.5">
-        {children}
-      </span>
-      <span className="block truncate py-1 text-xs font-medium text-neutral-900">
-        {name}
-      </span>
-    </button>
-  </li>
-);

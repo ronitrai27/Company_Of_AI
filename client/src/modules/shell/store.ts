@@ -9,3 +9,11 @@ export const useFullView = create<{
   full: false,
   setFull: (full) => set({ full }),
 }));
+
+/** The style button in the header: "asked" goes up with every click, and the office opens or closes its panel. */
+export const useStyleButton = create<{ asked: number; ask: () => void }>(
+  (set) => ({
+    asked: 0,
+    ask: () => set((s) => ({ asked: s.asked + 1 })),
+  }),
+);

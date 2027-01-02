@@ -13,7 +13,7 @@ import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { BoardDialog } from "@/modules/board/BoardDialog";
 import { useBoardLive } from "@/modules/board/store";
-import { useFullView } from "@/modules/shell/store";
+import { useFullView, useStyleButton } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
 import { startCall } from "@/modules/voice/call";
 import { useVoice } from "@/modules/voice/store";
@@ -22,7 +22,7 @@ import { type AgentId, type AgentLook, MANAGER, RESEARCHER } from "./agents";
 import { type BackgroundId, backgroundImage } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
-import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
+import { ITEMS, modelOf, type SlotId, SURFACES, slotOf } from "./decor";
 import { loadLook, useLook } from "./look";
 import { Manager } from "./Manager";
 import { MeetingModel } from "./MeetingModel";
@@ -113,7 +113,7 @@ export default function OfficeCanvas({
   const background = useLook((s) => s.background);
   const uploaded = useUpload((s) => s.url);
   const [selected, setSelected] = useState<string | null>(null);
-  const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
+  const [decor, setDecor] = useState<SlotId | "style" | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
   const wave = useVoice((s) => s.wave); // who you called with your voice
@@ -147,6 +147,15 @@ export default function OfficeCanvas({
     setOpened(null);
     setDecor(id);
   };
+  /** Open the dialog for the whole office: looks, walls, floor. */
+  const changeStyle = () => {
+    for (const { id, items } of SURFACES)
+      for (const item of items)
+        if (item.id !== "original") useGLTF.preload(modelOf(id, item.id));
+    setSelected(null);
+    setOpened(null);
+    setDecor("style");
+  };
   /** Something that can be changed was clicked. The Vault opens instead, unless the user is decorating. */
   const pick = (id: SlotId) => {
     if (hand) return;
@@ -156,12 +165,18 @@ export default function OfficeCanvas({
       useOfficeDialog.getState().openVault();
     } else change(id);
   };
-  /** The Decor button: starts with the first thing you can change; its Next button shows the others. */
+  /** The Decor button: starts with the whole office. */
   const toggleDecor = () => {
     if (decor) return setDecor(null);
     go("office");
-    change(SLOTS[0].id);
+    changeStyle();
   };
+  // the button in the header does the same as the Decor button
+  const toggle = useRef(toggleDecor);
+  useEffect(() => {
+    toggle.current = toggleDecor;
+  });
+  useEffect(() => useStyleButton.subscribe(() => toggle.current()), []);
   const select = (id: string) => {
     if (hand) return;
     if (id === "meeting") go("meeting");
@@ -320,7 +335,7 @@ export default function OfficeCanvas({
           full={full}
           zoomTo={zoomTo}
           hand={hand}
-          show={decor ? slotOf(decor).label : undefined}
+          show={decor && decor !== "style" ? slotOf(decor).label : undefined}
           onSide={setSide}
         />
         {showStats && <Stats />}
@@ -386,6 +401,7 @@ export default function OfficeCanvas({
         <DecorDialog
           picked={decor}
           onPick={change}
+          onStyle={changeStyle}
           onClose={() => setDecor(null)}
         />
       )}
