@@ -7,6 +7,7 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::about::about;
 use crate::approval;
 use crate::caller::{self, Caller};
 use crate::error::Error;
@@ -248,8 +249,8 @@ async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, m
 /// - reading an app: once per run and app
 /// - a refusal: once per run, tool and reason
 ///
-/// Searches and opened pages are in web_calls, every step is in run_steps. The arguments stay out of the log,
-/// because they can hold private words. No caller: the company has no such run, or does not exist itself, and
+/// Searches and opened pages are in web_calls, every step is in run_steps. Of the arguments only a few words are kept
+/// (`about.rs`: who, which file, which page), because the rest can hold private words. No caller: the company has no such run, or does not exist itself, and
 /// then nothing is written.
 pub async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
     let app = tool.and_then(|t| t.app.as_deref());
@@ -259,6 +260,12 @@ pub async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option
         return Ok(());
     }
     let once = reading || refused.is_some();
+    let mut detail = json!({ "call_id": call.call_id, "run_id": call.run_id, "version": caller.map(|c| c.version), "turn": call.turn,
+                             "place": call.place, "card_id": caller.map(|c| c.card_id), "app": app, "kind": kind });
+    let about = tool.filter(|_| !reading).map(|t| about(t, &call.args)).unwrap_or_default();
+    if !about.is_empty() {
+        detail["about"] = json!(about);
+    }
     sqlx::query!(
         "INSERT INTO audit_log (tenant_id, actor, action, decision, reason, detail)
          SELECT id, $2, $3, $4, $5, $6 FROM tenants
@@ -271,8 +278,7 @@ pub async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option
         call.tool,
         if refused.is_some() { "refused" } else { "allowed" },
         refused.unwrap_or_default(),
-        json!({ "call_id": call.call_id, "run_id": call.run_id, "version": caller.map(|c| c.version), "turn": call.turn, "place": call.place,
-                "card_id": caller.map(|c| c.card_id), "app": app, "kind": kind }),
+        detail,
         once,
         call.run_id.to_string(),
         app

@@ -8,6 +8,7 @@ description = "Every agent tool call passes here: is it allowed, can we afford i
 [dependencies]
 axum = "0.8"
 dotenvy = "0.15"
+md-5 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 roxmltree = "0.20"
 serde = { version = "1", features = ["derive"] }
