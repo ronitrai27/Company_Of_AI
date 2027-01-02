@@ -45,8 +45,13 @@ services:
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-} # writes company-info.md
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # here only to pick the default model
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-} # for models added from openrouter.ai
       COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-} # connects apps like Gmail and Slack
       VOICE_URL: http://voice:8091
+      POLICY_TOKEN: ${POLICY_TOKEN:-} # the policy server asks for Vault files to attach to emails
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # a model server on this computer (Ollama, LM Studio)
     # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
     command:
       - sh
@@ -59,6 +64,7 @@ services:
         exec node_modules/.bin/next start
     volumes:
       - web-data:/data
+      - policy-token:/token:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -97,6 +103,11 @@ services:
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
       SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
       COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
+      WEB_URL: ${WEB_URL:-} # empty: the web app in Docker, or on this computer
+      CUSTOM_MODEL_PRICE_IN: ${CUSTOM_MODEL_PRICE_IN:-} # dollars per million tokens of your own model. Empty: free
+      CUSTOM_MODEL_PRICE_OUT: ${CUSTOM_MODEL_PRICE_OUT:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # The worker proves with this token who it is. None given: make one on first start and share it on a volume.
     command:
       - sh
@@ -158,9 +169,14 @@ services:
       TEMPORAL_ADDRESS: ${TEMPORAL_ADDRESS:-temporal:7233}
       TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
       TEMPORAL_API_KEY: ${TEMPORAL_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # without it the agents answer that it is missing
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # for GPT models
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # for Claude models
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-} # for Sarvam models
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-} # for models added from openrouter.ai
       POLICY_URL: http://policy:8090
       POLICY_TOKEN: ${POLICY_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # a model server on this computer (Ollama, LM Studio)
     depends_on: # not on policy: a rebuild of policy would stop this service and leave it off
       migrate:
         condition: service_completed_successfully
@@ -208,7 +224,9 @@ services:
     environment:
       APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
       SARVAM_API_KEY: ${SARVAM_API_KEY:-} # hears and speaks. Without it nobody can be called
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # the model of the agent thinks. The same: without it, no calls
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # a GPT agent thinks with it
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # a Claude agent thinks with it. Without the key of its model, no calls
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       POLICY_URL: http://policy:8090
       POLICY_TOKEN: ${POLICY_TOKEN:-}
       VOICE_BIND: 0.0.0.0
