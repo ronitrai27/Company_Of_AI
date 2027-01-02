@@ -1,7 +1,8 @@
 // The box at the bottom of the panel: write or speak, then send. Speaking only fills in the text, so it can be checked.
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { useRef, useState } from "react";
-import { OpenAILogo } from "@/modules/agent/art";
+import { ModelLogo } from "@/modules/agent/art";
+import { modelName } from "@/modules/agent/options";
 import type { Teammate } from "@/modules/office/agents";
 import { send } from "./send";
 import { useSpeech } from "./useSpeech";
@@ -15,7 +16,7 @@ export function Composer({
   onSent,
 }: {
   who: Teammate;
-  /** the name of the model the user chose for this agent */
+  /** the model the user chose for this agent */
   model: string;
   onSent: () => void;
 }) {
@@ -74,12 +75,12 @@ export function Composer({
       <div className="flex items-center gap-1 px-2 pb-2">
         <span
           role="img"
-          aria-label={`Model: ${model}`}
+          aria-label={`Model: ${modelName(model)}`}
           className="group relative grid size-8 place-items-center"
         >
-          <OpenAILogo />
+          <ModelLogo model={model} />
           <span className="pointer-events-none absolute left-full ml-1 rounded-lg bg-neutral-900 px-2 py-1 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100">
-            {model}
+            {modelName(model)}
           </span>
         </span>
         <span className="flex-1" />

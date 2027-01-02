@@ -13,7 +13,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { Dropdown } from "@/modules/agent/Dropdown";
-import { MODELS } from "@/modules/agent/options";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { type AgentId, MANAGER, SOON } from "@/modules/office/agents";
 import { useFullView } from "@/modules/shell/store";
@@ -257,12 +256,7 @@ function Content() {
       </div>
 
       {!soon && !who.laidOff && (
-        <Composer
-          key={agent}
-          who={who}
-          model={MODELS.find((m) => m.id === model)?.name ?? model}
-          onSent={sent}
-        />
+        <Composer key={agent} who={who} model={model} onSent={sent} />
       )}
 
       {configOpen && (
