@@ -118,6 +118,12 @@
       "type": ["object", "null"],
       "required": ["agent", "name", "savedAt"],
       "properties": { "agent": { "type": "string", "description": "By slug" }, "name": { "type": "string" }, "savedAt": { "type": "number" } }
+    },
+    "Taken": {
+      "description": "GET /api/activity/live also sends one `taken` event after every change: the newest email with files of the Vault attached, or null. When a newer one comes, its agent fetches a file from the Vault in the office.",
+      "type": ["object", "null"],
+      "required": ["agent", "takenAt"],
+      "properties": { "agent": { "type": "string", "description": "By slug" }, "takenAt": { "type": "number" } }
     }
   }
 }

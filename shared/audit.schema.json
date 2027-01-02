@@ -10,6 +10,11 @@
       "required": ["call_id", "run_id", "turn", "place", "version", "card_id", "app", "kind"],
       "properties": {
         "app": { "type": ["string", "null"] },
+        "about": {
+          "type": "array",
+          "description": "Changes through an app only, from the call itself: who it went to, which Vault files, the name of the page or record, or its address. Never the text. Made by server/policy/src/about.rs",
+          "items": { "type": "array", "prefixItems": [{ "enum": ["To", "Cc", "Files", "Name", "Range", "Count", "Link", "Id"] }, { "type": "string" }] }
+        },
         "kind": { "enum": ["read", "draft", "edit", "send", "post", "signup", "spend", "delete", null] }
       }
     },
