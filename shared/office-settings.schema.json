@@ -9,12 +9,12 @@
   "properties": {
     "placed": {
       "type": "object",
-      "description": "Slot id to item id, or null for an emptied slot. Only changed slots are present. The ids are in client/src/modules/office/decor.ts.",
+      "description": "Place id to item id, or null for an emptied place. A place is a slot, \"wall\" or \"floor\". Only changed places are present. The ids are in client/src/modules/office/decor.ts.",
       "additionalProperties": { "type": ["string", "null"] }
     },
     "background": {
       "description": "custom is the user's own picture. The picture itself stays in the browser (client/src/modules/office/upload.ts).",
-      "enum": ["white", "sky", "sunrise", "lavender", "lake", "dunes", "aurora", "hills", "sea-glass", "custom"]
+      "enum": ["sky", "sunrise", "lavender", "lake", "dunes", "aurora", "hills", "meadow", "custom"]
     }
   }
 }
