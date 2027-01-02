@@ -29,7 +29,7 @@
             "role": { "type": "string", "minLength": 1, "maxLength": 60 },
             "voice": { "type": "string", "pattern": "^[a-z0-9_]{1,60}$" },
             "man": { "type": "boolean" },
-            "model": { "type": "string", "pattern": "^[a-z0-9.-]{1,60}$", "description": "The model chosen on the page of the agent. It also does the talking" }
+            "model": { "type": "string", "pattern": "^(custom:[A-Za-z0-9._:/@-]{1,100}\\|https?://[A-Za-z0-9._:/\\[\\]-]{1,200}|sarvam:[a-z0-9.-]{1,60}|[a-z0-9.-]{1,60})$", "description": "The model chosen on the page of the agent. It also does the talking" }
           }
         }
       }
@@ -47,11 +47,11 @@
       "properties": { "type": { "enum": ["ready", "looked"] }, "said": { "type": "string", "maxLength": 2000, "description": "Of ready" } }
     },
     "ToPage": {
-      "description": "speech, resume: you talk. text: your words so far. turn: you are done. noise: it was nothing. thinking, speaking, quiet: the agent. agent: a sentence it starts to say. look: it reads the whiteboard now, so it walks there; it tells what it saw after `looked`. latency: from your last word to its first sound",
+      "description": "speech, resume: you talk. text: your words so far. turn: you are done. noise: it was nothing. thinking, speaking, quiet: the agent. agent: a sentence it starts to say. look: it reads the whiteboard now, so it walks there; it tells what it saw after `looked`. latency: from your last word to its first sound. silent: you never said a word for 60 s, so the call ends",
       "type": "object",
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["speech", "resume", "text", "turn", "noise", "thinking", "speaking", "agent", "look", "quiet", "latency", "error"] },
+        "type": { "enum": ["speech", "resume", "text", "turn", "noise", "thinking", "speaking", "agent", "look", "quiet", "latency", "silent", "error"] },
         "text": { "type": "string" },
         "message": { "type": "string", "description": "Of an error" },
         "ms": { "type": "integer" }

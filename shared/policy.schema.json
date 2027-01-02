@@ -45,7 +45,7 @@
         "run_id": { "type": "string", "format": "uuid" },
         "turn": { "type": "integer", "minimum": 1, "description": "With place: the step that thinks (run_steps). It must not have ended" },
         "place": { "type": "integer", "minimum": 0, "default": 0, "description": "0: the agent decides what is next. More: a tool that needs a model itself, such as taking the facts out of a page" },
-        "model": { "type": "string", "description": "A name from shared/models.json" },
+        "model": { "type": "string", "description": "A name from shared/models.json, or custom:<name>|<url> for a model added in the app" },
         "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
         "most_out": { "type": "integer", "minimum": 0 }
       }
@@ -59,7 +59,7 @@
         "call_id": { "type": "string", "format": "uuid", "description": "New for every try, because every try is a new bill" },
         "tenant_id": { "type": "string", "format": "uuid" },
         "agent_id": { "type": "string", "format": "uuid" },
-        "model": { "type": "string", "description": "A name from shared/models.json" },
+        "model": { "type": "string", "description": "A name from shared/models.json, or custom:<name>|<url> for a model added in the app" },
         "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
         "most_out": { "type": "integer", "minimum": 0 }
       }
