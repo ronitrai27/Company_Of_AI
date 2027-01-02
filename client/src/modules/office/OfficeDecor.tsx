@@ -6,11 +6,20 @@ import {
   Component,
   type ReactNode,
   Suspense,
+  useDeferredValue,
   useEffect,
   useState,
 } from "react";
 import { DecorModel } from "./DecorModel";
-import { itemIn, modelOf, SLOTS, type Slot, type SlotId } from "./decor";
+import {
+  coverOf,
+  itemIn,
+  modelOf,
+  SLOTS,
+  type Slot,
+  type SlotId,
+  SURFACES,
+} from "./decor";
 import { Label } from "./Label";
 import { useLook } from "./look";
 
@@ -19,10 +28,11 @@ export function OfficeDecor({
   onPick,
 }: {
   /** the one that is being changed */
-  picked: SlotId | null;
+  picked: SlotId | "style" | null;
   onPick: (slot: SlotId) => void;
 }) {
-  const placed = useLook((s) => s.placed);
+  // deferred: what stands there now stays until the new one has loaded, and a whole look changes at once
+  const placed = useDeferredValue(useLook((s) => s.placed));
   const [hot, setHot] = useState<SlotId | null>(null);
   const [ready, setReady] = useState(false); // from now on, a new item was chosen by the user
   useEffect(() => setReady(true), []);
@@ -45,9 +55,9 @@ export function OfficeDecor({
         const isPicked = picked === slot.id;
         return (
           <group key={slot.id}>
-            {item && (
-              <SkipBroken key={item}>
-                <Suspense fallback={null}>
+            <Suspense fallback={null}>
+              {item && (
+                <SkipBroken key={item}>
                   <DecorModel
                     slot={slot}
                     item={item}
@@ -58,9 +68,9 @@ export function OfficeDecor({
                     }
                     onClick={() => onPick(slot.id)}
                   />
-                </Suspense>
-              </SkipBroken>
-            )}
+                </SkipBroken>
+              )}
+            </Suspense>
             {isPicked && !item && <EmptyPlace slot={slot} />}
             {/* the vault has its name like the boards; while something is being changed, only that has one */}
             {(isPicked || (!picked && slot.id === "vault")) && (
@@ -82,10 +92,15 @@ export function OfficeDecor({
 function WaitForAll() {
   const [first] = useState(() => {
     const { placed } = useLook.getState();
-    return SLOTS.flatMap((slot) => {
+    const items = SLOTS.flatMap((slot) => {
       const item = itemIn(slot, placed);
       return item ? [modelOf(slot.id, item)] : [];
     });
+    const covers = SURFACES.flatMap(({ id }) => {
+      const item = coverOf(id, placed);
+      return item === "original" ? [] : [modelOf(id, item)];
+    });
+    return [...items, ...covers];
   });
   useGLTF(first);
   return null;
@@ -119,7 +134,7 @@ function EmptyPlace({ slot }: { slot: Slot }) {
 }
 
 /** One model that does not load must not take the whole office with it: that place just stays empty. */
-class SkipBroken extends Component<
+export class SkipBroken extends Component<
   { children: ReactNode },
   { broken: boolean }
 > {
