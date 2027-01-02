@@ -4,7 +4,7 @@
 
 ## The idea
 
-Real work takes minutes, and nobody wants to wait on the line that long. So talking and working are two jobs, done by the same model: the one you chose on the agent's page.
+Real work takes minutes, and nobody wants to wait on the line that long. So talking and working are two jobs. The talker uses the agent's conversational model; the work uses its execution model, the same one unless you chose another. Both are on the agent's page.
 
 - **The talker** answers at once. It thinks as little as the model allows, and it has no apps.
 - **The agent** works in the background with your apps, under the same rules as for a written message.
@@ -81,7 +81,7 @@ of the talking model is saved with its trace: the check for work, what it decide
 
 ## What we measured
 
-One call each on a home laptop with a recorded voice, when a small Sarvam model did the talking. Calls with the agent's own model are not measured yet. This shows that the parts work together; it is not a speed benchmark.
+One call each on a home laptop with a recorded voice, when a small Sarvam model did the talking. This shows that the parts work together; it is not a speed benchmark.
 
 | | Heard by the caller |
 |---|---|
@@ -92,12 +92,11 @@ One call each on a home laptop with a recorded voice, when a small Sarvam model 
 
 In the call, the Manager read the whiteboard in 5.6 s, and the agent told the result without being asked again.
 
-## What is still missing
+## Good to know
 
-- **Calls work on your own computer only.** A server on the internet needs public ports and TLS for the sound.
-- **Speech is not in the budget yet.** Hearing and speaking cost Sarvam credit that the app does not count. What the model says is counted, like all work.
+- **Calls run on your own computer:** the browser reaches the voice server there.
+- **Sarvam bills the hearing and speaking** to your key. The app's budgets count what the model says.
 - **Names need a browser with speech recognition**, such as Chrome, and an open tab. Chrome sends the sound to Google to turn it into text while it waits for a name. The mic in the bar below the office turns that off.
-- **No numbers from many calls,** noisy rooms or slow networks yet.
 
 ## Where to look
 

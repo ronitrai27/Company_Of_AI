@@ -30,10 +30,11 @@ in the room:  your voice -> ears.py (are you done?) + stt.py -> conversation.py 
   of the agent, "haan" is your answer.
 - **Silence:** after 6 s with no work going on, the agent speaks up once: who it is and what it can do, or later in the call "Anything else?".
 - **The call ends** when you say bye, after 25 s of silence with no work going on, or after 15 minutes. Work goes on.
+- **A call where you never say a word** ends after 60 s, and a message on the screen says why. Noise doesn't count.
 
 ## Run it
 
-`docker compose up -d --build policy worker voice`, with `SARVAM_API_KEY` and `OPENAI_API_KEY` in `.env`. Calls work on your own computer: the browser reaches
+`docker compose up -d --build policy worker voice`, with `SARVAM_API_KEY` and the key of the agent's model in `.env`. Calls work on your own computer: the browser reaches
 LiveKit on 127.0.0.1. `compose.server.yaml` leaves the voice server out.
 
 Without Docker, from this folder: `uv run setup.py` once, then `uv run --env-file ../../.env server.py`.

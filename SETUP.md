@@ -63,9 +63,11 @@ The office opens without any key. Each key switches something on. Put them in a 
 
 | Key | Switches on | Get it at |
 |---|---|---|
-| `OPENAI_API_KEY` | The agents can think, also on a call. Without it they answer that it is missing, and nobody can be called | [platform.openai.com](https://platform.openai.com) |
+| `OPENAI_API_KEY` | The GPT models, also on a call | [platform.openai.com](https://platform.openai.com) |
+| `ANTHROPIC_API_KEY` | The Claude models, also on a call | [platform.claude.com](https://platform.claude.com) |
+| `OPENROUTER_API_KEY` | Models you add from OpenRouter, also on a call | [openrouter.ai](https://openrouter.ai/keys) |
 | `COMPOSIO_API_KEY` | Connecting your apps: Gmail, Notion, Google Docs and more | [platform.composio.dev](https://platform.composio.dev) |
-| `SARVAM_API_KEY` | Voices: calling an agent (together with `OPENAI_API_KEY`), and hearing a voice before you choose it | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
+| `SARVAM_API_KEY` | Sarvam's models (GLM 5.3, DeepSeek V4.1 Flash, Sarvam 105B), calling an agent, and hearing a voice before you choose it | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
 | `TAVILY_API_KEY` | Searching the web and the news | [tavily.com](https://tavily.com) |
 | `FIRECRAWL_API_KEY` | Reading web pages. Also the backup for search | [firecrawl.dev](https://www.firecrawl.dev) |
 | `SERPAPI_API_KEY` | Searching patents, and businesses on Google Maps | [serpapi.com](https://serpapi.com) |
@@ -77,6 +79,10 @@ OPENAI_API_KEY=your-key
 COMPOSIO_API_KEY=your-key
 SARVAM_API_KEY=your-key
 ```
+
+Agents need a model: an OpenAI, Anthropic or Sarvam key, or a model you add. Choose the model on an agent's page.
+
+**Add custom model** (at the end of that list) takes the address of a server that speaks OpenAI's chat format and the model's name there, such as `https://openrouter.ai/api/v1` and `z-ai/glm-5.3:free`. It is added only if it can call a tool, answer in JSON and read a prompt of about 25,000 tokens. Only `openrouter.ai` gets a key, so another address must work without one; from Docker, a server on your computer is `http://host.docker.internal:<port>/v1`. Set `CUSTOM_MODEL_PRICE_IN` and `CUSTOM_MODEL_PRICE_OUT` for a paid model, or budgets count it as free.
 
 Run `docker compose up -d` after a change, so the services read it. The file is in `.gitignore`; never commit it.
 
@@ -141,7 +147,7 @@ To run it day and night on your own domain with HTTPS, see [Run it on a server](
 | The same for 8090 | Set `POLICY_PORT` in the same way |
 | The same for another port | Another program uses it. Stop that program and start again |
 | An agent says a key is missing | Add it to `.env`, then `docker compose up -d` |
-| "Hey ROX" does nothing | Use Chrome, allow the microphone, and look for the green dot on the mic below the office. No mic there? `SARVAM_API_KEY` or `OPENAI_API_KEY` is missing |
+| "Hey ROX" does nothing | Use Chrome, allow the microphone, and look for the green dot on the mic below the office. No mic there? `SARVAM_API_KEY`, or the key of the agent's model, is missing |
 | A service keeps restarting | `docker compose logs` with its name says why |
 
 Still stuck? [Open an issue](https://github.com/ronitrai27/Company_Of_AI/issues) with the output of `docker compose ps` and the last lines of the logs. Look through them first, and take out anything private.
