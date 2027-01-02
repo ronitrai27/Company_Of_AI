@@ -7,11 +7,10 @@ import {
   DEFAULT_BACKGROUND,
   isBackground,
 } from "./backgrounds";
-import type { SlotId } from "./decor";
-import type { OfficeDesign } from "./officeDesign";
+import type { Placed, PlaceId } from "./decor";
 
 type Look = {
-  placed: Partial<Record<SlotId, string | null>>;
+  placed: Placed;
   background: BackgroundId;
 };
 
@@ -36,14 +35,18 @@ function save() {
 
 export const useLook = create<
   Look & {
-    place: (slot: SlotId, item: string | null) => void;
+    place: (place: PlaceId, item: string | null) => void;
     setBackground: (background: Look["background"]) => void;
-    replaceDesign: (design: OfficeDesign) => boolean;
+    /** Everything at once. Without a background the current one stays. False: the office has not loaded yet. */
+    replaceDesign: (design: {
+      placed: Placed;
+      background?: BackgroundId;
+    }) => boolean;
   }
 >()((set) => ({
   ...DEFAULT,
-  place: (slot, item) => {
-    set((s) => ({ placed: { ...s.placed, [slot]: item } }));
+  place: (place, item) => {
+    set((s) => ({ placed: { ...s.placed, [place]: item } }));
     save();
   },
   replaceDesign: (design) => {
