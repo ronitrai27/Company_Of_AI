@@ -7,10 +7,11 @@ Run from the repo root:
     blender.exe -b --factory-startup --python infra/blender/build_decor.py -- <what>
     what: base            the room without the changeable things (about 10 minutes)
           items [slot]    every item of every slot, or of one slot (all: about 25 minutes)
+          surfaces [kind] the other walls and floors (surfaces.py), or only "wall" or "floor" (about 12 minutes)
           thumbs          the pictures in the dialog
           look <folder>   quick pictures of the models, to check shapes
 Add FAST=1 (environment) for a rough and quick bake.
-Output: client/public/models/decor/room.glb, client/public/models/decor/<slot>/<item>.glb, client/public/decor/*.webp
+Output: client/public/models/decor/room.glb, client/public/models/decor/<slot>/<item>.glb (also wall/ and floor/), client/public/decor/*.webp
 
 Why an item is baked inside its slot: light belongs to the place. A plant in the corner is darker than one at the front.
 The shadow is a see-through picture on the floor and walls: bake the light there with and without the item, and
@@ -33,6 +34,7 @@ import decor_items as items  # noqa: E402
 import numpy as np  # noqa: E402
 import office_lib as lib  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
+from surfaces import COVERED, SURFACES  # noqa: E402
 
 FAST = "FAST" in os.environ
 E = 5.045  # inside of the walls: they stand at 5.05
@@ -283,6 +285,49 @@ def bake_base():
     export(OUT / "models/decor/room.glb", out)
 
 
+def cover(ob, side, material):
+    """Puts the material on the big faces towards the room; edges, skirting boards and windows stay as they are.
+    The big faces on the other side are never seen, so they go: that leaves more of the picture for the rest."""
+    import bmesh
+
+    me = ob.data
+    plain = {i for i, m in enumerate(me.materials) if m.name in ("wall", "floor")}
+    for i in plain:
+        if me.materials[i].name == "floor":
+            me.materials[i] = lib.flat("floor_edge", "#9c9a96")  # no grey tile lines around a wooden floor
+    me.materials.append(material)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    facing = [(f, f.normal.dot(Vector(side))) for f in bm.faces if f.material_index in plain]
+    for face, amount in facing:
+        if amount > 0.99:
+            face.material_index = len(me.materials) - 1
+    bmesh.ops.delete(bm, geom=[f for f, amount in facing if amount < -0.99], context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+
+
+def bake_surfaces(kinds):
+    show_only(None)
+    for kind in kinds:
+        names = list(COVERED[kind])
+        for choice, build in SURFACES[kind].items():
+            real = {n: lib.FINAL[n].data for n in names}
+            material = build()
+            for n in names:
+                lib.FINAL[n].data = real[n].copy()
+                cover(lib.FINAL[n], COVERED[kind][n], material)
+            quality(2048, 64)
+            m = baked_material("baked", lib.bake_sheet(choice, names))
+            out = []
+            for n in names:
+                ob = lib.FINAL[n]
+                ob.name = f"{n}_real"
+                out.append(dress(ob, n, m))
+                ob.data = real[n]
+            export(OUT / f"models/decor/{kind}/{choice}.glb", out)
+
+
 def bake_items(wanted):
     for slot in wanted:
         shadow = shadow_mesh(slot)
@@ -380,7 +425,7 @@ def pictures(folder, size, samples):
 
 
 real_office()
-if WHAT != "base":
+if WHAT not in ("base", "surfaces"):
     todo = REST if WHAT == "items" and REST else list(SLOTS)
     alternatives(todo)
     original_for_empty_wall()
@@ -391,6 +436,8 @@ for name, ob in lib.FINAL.items():
 lib.setup_lighting(1.8)
 if WHAT == "base":
     bake_base()
+elif WHAT == "surfaces":
+    bake_surfaces(REST or list(SURFACES))
 elif WHAT == "items":
     bake_items(todo)
 elif WHAT == "thumbs":
