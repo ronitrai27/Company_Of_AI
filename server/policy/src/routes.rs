@@ -14,6 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::apps::{Apps, Linked};
+use crate::attach;
 use crate::db::{self, Start};
 use crate::error::Error;
 use crate::model::{self, Cost, Reserve, Settle};
@@ -128,7 +129,11 @@ impl Policy {
         let name = tool
             .and_then(|t| t.composio.as_deref())
             .ok_or_else(|| Error::Internal(format!("{} has no composio name in tools.json", call.tool)))?;
-        let data = self.apps.run(call.tenant_id, name, &call.args).await?;
+        let args = match call.tool.as_str() {
+            "gmail_send" => attach::attach(&self.apps, &self.token, call).await?,
+            _ => call.args.clone(),
+        };
+        let data = self.apps.run(call.tenant_id, name, &args).await?;
         Ok(Answer { call_id: call.call_id, provider: Some("composio".into()), usd: 0.0, pages: None, data: Some(data) })
     }
 }

@@ -10,7 +10,7 @@
 //! 5. `db.rs`:     is there budget? Write down the decision, the cost and the search before anything runs
 //!    `approval.rs`: on Ask me, wait for the founder's yes
 //!    `ledger.rs`: a change is written down first too, so a retry never does it twice
-//! 6. `web.rs` or `apps.rs`: run it
+//! 6. `web.rs` or `apps.rs`: run it. `attach.rs` first puts files of the Vault on an email
 //! 7. `db.rs`:     write down what came back
 //!
 //! `model.rs` is asked before and after every model call: may this agent go on, and is there money?
@@ -19,7 +19,9 @@
 //! `error.rs` is what the caller sees when something goes wrong.
 
 pub mod approval;
+pub mod about;
 pub mod apps;
+pub mod attach;
 pub mod caller;
 pub mod db;
 pub mod error;
