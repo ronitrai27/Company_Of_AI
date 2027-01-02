@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/office-design.schema.json",
+  "title": "Portable office design",
+  "description": "An office design that can be exported and shared.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["placed"],
+  "properties": {
+    "placed": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "null"]
+      }
+    },
+    "background": {
+      "enum": [
+        "sky",
+        "sunrise",
+        "lavender",
+        "lake",
+        "dunes",
+        "aurora",
+        "hills",
+        "meadow"
+      ]
+    }
+  }
+}
