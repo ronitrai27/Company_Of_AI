@@ -53,7 +53,7 @@ class Gtm:
         else:
             talk.append(("user", prompts.ENOUGH))  # type: ignore[arg-type]
         try:
-            reply = await self.brain.think(at, talk, tools, most_out=ANSWER_TOKENS, model=run.model, effort=LOW, live=live)
+            reply = await self.brain.think(at, talk, tools, most_out=ANSWER_TOKENS, model=run.work_model, effort=LOW, live=live)
         except MayNotThink as why:
             raise MayNotGoOn(str(why)) from why
         calls = [titled(call) for call in loop.calls_in(reply)]
