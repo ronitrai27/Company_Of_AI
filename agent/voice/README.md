@@ -1,7 +1,7 @@
 # Voice calls
 
 Turn on the mic below the office and say "Hey" and an agent's name or role, or click the agent. It waves, turns to you, and you talk.
-ROX is only an example: the names are the ones you gave your team, and a new name works at once.
+The names are the ones you gave your team, and a new name works at once.
 
 ```
 browser: hears the name (its own speech to text, client/src/modules/voice/)

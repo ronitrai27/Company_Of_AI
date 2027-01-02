@@ -20,16 +20,16 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 
 ## What's new
 
-- **Karan, the Researcher, is here:** real questions in, a report with its sources in your Vault.
-- **Sara's GTM tools are connected:** Gmail, Google Sheets, Notion, Google Calendar, Calendly, HubSpot, Apollo, Hunter, Fathom and Reddit.
+- **The Researcher is here:** real questions in, a report with its sources in your Vault.
+- **The GTM tools are connected:** Gmail, Google Sheets, Notion, Google Calendar, Calendly, HubSpot, Apollo, Hunter, Fathom and Reddit.
 - **Sarvam Token Factory:** GLM 5.3, DeepSeek V4.1 Flash and Sarvam 105B, next to the OpenAI and Claude models. A few checks remain.
 - **OpenRouter:** add its models from any agent's page with **Add custom model**.
 
 ## What's next
 
-- **Sara, the GTM agent:** building her out.
+- **GTM agent:** building it out.
 - **Local models:** [Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15), LM Studio and vLLM.
-- **Karan, the Researcher:** fixes and the remaining phases.
+- **Researcher:** fixes and the remaining phases.
 
 ## What we are building
 
@@ -37,16 +37,16 @@ You give your company a goal and a deadline in the evening. The Manager splits i
 
 **Start with the Manager.** Type, or say "Hey" and its name. It reads your Gmail, Notion and Google Docs, searches the web, puts tasks on the whiteboard and asks before it sends anything. You see every step it took.
 
-**Then give Karan, the Researcher, a real question.** He splits it into smaller ones, searches the web, papers, patents and laws, and keeps looking while something is missing. Every fact needs an exact quote from its page, and code checks that the quote is really there. You get a report with its sources, and what could not be proven says so. Ask for a PDF, Word, Markdown or text file, and he carries it to your Vault. Choose neutral mode for a fast answer, or deep mode for a big decision.
+**Then give the Researcher a real question.** It splits the question into smaller ones, searches the web, papers, patents and laws, and keeps looking while something is missing. Every fact needs an exact quote from its page, and code checks that the quote is really there. You get a report with its sources, and what could not be proven says so. Ask for a PDF, Word, Markdown or text file, and it lands in your Vault. Choose neutral mode for a fast answer, or deep mode for a big decision.
 
-**Ask Sara, GTM, to find leads.** She searches Google Maps, Apollo, Hunter, the web and Reddit at the same time, merges the doubles and saves the list as a CSV file in your Vault. The ready ones she adds to HubSpot, Google Sheets or Notion by herself, unless you set that to Never.
+**Ask the GTM agent to find leads.** It searches Google Maps, Apollo, Hunter, the web and Reddit at the same time, merges the doubles and saves the list as a CSV file in your Vault. It adds the ready ones to HubSpot, Google Sheets or Notion by itself, unless you set that to Never.
 
 ## Meet the team
 
 <div align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/images/team-dark.webp">
-<img src=".github/images/team.webp" width="800" alt="The seven furry agents: ROX, Manager. Riya, Product manager. Sara, GTM. Karan, Researcher. Dev, Engineer (SRE). Maya, Customer success. Simran, RevOps and finance.">
+<img src=".github/images/team.webp" width="800" alt="The seven furry agents: Manager, Product manager, GTM, Researcher, Engineer (SRE), Customer success, and RevOps and finance.">
 </picture>
 </div>
 
@@ -94,8 +94,8 @@ Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm 
 - Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
 - The Claude models need `ANTHROPIC_API_KEY`, there too. Sarvam's GLM 5.3, DeepSeek V4.1 Flash and Sarvam 105B need `SARVAM_API_KEY`, and you can add models from OpenRouter with `OPENROUTER_API_KEY`.
-- Karan's research needs `TAVILY_API_KEY` to search and `FIRECRAWL_API_KEY` to read pages, and `SERPAPI_API_KEY` for a full patent search.
-- Sara's Google Maps search needs `SERPAPI_API_KEY`, and her web search `TAVILY_API_KEY`. Apollo, Hunter and HubSpot are connected like other apps.
+- The Researcher needs `TAVILY_API_KEY` to search and `FIRECRAWL_API_KEY` to read pages, and `SERPAPI_API_KEY` for a full patent search.
+- The GTM agent's Google Maps search needs `SERPAPI_API_KEY`, and its web search `TAVILY_API_KEY`. Apollo, Hunter and HubSpot are connected like other apps.
 - Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
 - This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is; use the server setup below.
