@@ -82,7 +82,7 @@ async def extract(brain: Brain, at: Caller, run: Run, title: str, page: Page, qu
     shape = facts_shape([q.id for q in questions])
     text = patents.shown(page.url, page.text, [f"{q.question} {q.part}" for q in questions]) if patents.is_patent(page.url) else page.text
     try:
-        reply = await brain.think(at, prompts.facts(run, title, page.url, text, questions, about), schema=shape, most_out=FACT_TOKENS, model=run.model)
+        reply = await brain.think(at, prompts.facts(run, title, page.url, text, questions, about), schema=shape, most_out=FACT_TOKENS, model=run.work_model)
     except MayNotThink as why:
         raise ToolFailed(f"FAILED: {why}") from why
     try:

@@ -118,7 +118,7 @@ class Researcher:
         answer = quiet(self.brain.think(at, prompts.talk(run), most_out=ANSWER_TOKENS, model=run.model, live=held))
         try:
             about = {"founder says": run.task, "earlier in this chat": run.chat[-6:], "researches until now": [w.split("\n")[0] for w in run.work]}
-            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, prompts.FILES, *prompts.same(run)])
+            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, prompts.FILES, *prompts.same(run)], run.model)
             way, file = found["way"] or Choice("answer"), (found["file"] or Choice("none")).value
             save_as = None if file == "none" else file
             if way.value == "save" and save_as:
@@ -128,7 +128,7 @@ class Researcher:
                 await stop(answer)
                 # One wish, said with a pause in it, arrives as two messages. Then one research does both
                 joined = [id for n, id in enumerate(run.going, 1) if (found[f"same_{n}"] or 0.0) >= SAME]
-                reply = await self.brain.think(at, prompts.start(run, joined), schema=START_SHAPE, most_out=START_TOKENS, model=run.model, effort=LOW, live=live)
+                reply = await self.brain.think(at, prompts.start(run, joined), schema=START_SHAPE, most_out=START_TOKENS, model=run.work_model, effort=LOW, live=live)
                 written = json.loads(reply.text)
                 if ask := written["ask"].strip():  # a research about the wrong thing costs much more than a question
                     return "Something is not clear, so I ask before I start", [], ask

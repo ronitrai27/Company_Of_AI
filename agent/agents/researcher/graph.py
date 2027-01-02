@@ -119,8 +119,8 @@ async def scope(state: State, runtime: Runtime[Work]) -> State:
     w = runtime.context
     about = {"what has to be found out": w.run.task, "the company that asks": w.run.company}
     found, reply = await asyncio.gather(
-        w.brain.judge(w.at, about, prompts.QUESTIONS),
-        w.brain.think(w.at, prompts.scope(w.run), schema=SCOPE_SHAPE, most_out=SCOPE_TOKENS, model=w.run.model, effort=LOW, live=w.live),
+        w.brain.judge(w.at, about, prompts.QUESTIONS, w.run.work_model),
+        w.brain.think(w.at, prompts.scope(w.run), schema=SCOPE_SHAPE, most_out=SCOPE_TOKENS, model=w.run.work_model, effort=LOW, live=w.live),
     )
     kinds = [kind for kind in prompts.KINDS if (found[kind] or 0.0) >= LIKELY] or ["general"]
     # "Is there a patent for it?" is never one question: the idea has to be cut into its parts first
@@ -137,7 +137,7 @@ async def split(state: State, runtime: Runtime[Work]) -> State:
         line = "One question, so there is nothing to split"
     else:
         reply = await w.brain.think(
-            w.at, prompts.split(w.run, about), schema=TRACKS_SHAPE, most_out=SPLIT_TOKENS, model=w.run.model, effort=LOW, live=w.live
+            w.at, prompts.split(w.run, about), schema=TRACKS_SHAPE, most_out=SPLIT_TOKENS, model=w.run.work_model, effort=LOW, live=w.live
         )
         tracks, line = json.loads(reply.text)["tracks"], ""
     questions = tidy(tracks)
@@ -156,7 +156,7 @@ async def recall(state: State, runtime: Runtime[Work]) -> State:
         return {"batch": [], "save": []}
     ids = [q.id for q in questions]
     reply = await w.brain.think(
-        w.at, prompts.recall(w.run, questions, known), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.model, effort=LOW, live=w.live
+        w.at, prompts.recall(w.run, questions, known), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.work_model, effort=LOW, live=w.live
     )
     save = opening(json.loads(reply.text)["pages"], [(k.url, k.title) for k in known], questions, ids, {})
     return {"batch": [], "line": f"Found {count(len(save), 'page')} from earlier researches" if save else "", "save": save}
@@ -207,7 +207,7 @@ async def route(state: State, runtime: Runtime[Work]) -> State:
     trail = prompts.trail(await closest(w, proofs))
     reply = await w.brain.think(
         w.at, prompts.route(w.run, state["scope"], batch, proofs, tried, last, trail, state.get("chosen", [])),
-        schema=route_shape([q.id for q in batch]), most_out=ROUTE_TOKENS, model=w.run.model, effort=LOW, live=w.live,
+        schema=route_shape([q.id for q in batch]), most_out=ROUTE_TOKENS, model=w.run.work_model, effort=LOW, live=w.live,
     )  # fmt: skip
     written, wanted = json.loads(reply.text), []
     for q in batch:
@@ -237,7 +237,7 @@ async def collect(state: State, runtime: Runtime[Work]) -> State:
         return {"line": "Nothing new was found", "save": []}
     results = [f"[{n}] {hit}" for n, hit in enumerate(hits.values(), 1)]
     reply = await w.brain.think(
-        w.at, prompts.pick(w.run, batch, results, state.get("chosen", [])), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.model, effort=LOW, live=w.live
+        w.at, prompts.pick(w.run, batch, results, state.get("chosen", [])), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.work_model, effort=LOW, live=w.live
     )
     chosen, closed = state.get("chosen", []), {id for id, all in state["verdicts"].items() if is_closed(all, w.run.depth)}
     # before it is known which companies it is about, a list of a hundred would bring facts about all of them
@@ -282,7 +282,7 @@ async def verify(state: State, runtime: Runtime[Work]) -> State:
     proofs = await w.cases.proofs(w.run)
     reply = await w.brain.think(
         w.at, prompts.verify(w.run, state["scope"], questions, batch, proofs, state["tried"], state.get("chosen", [])),
-        schema=verify_shape([q.id for q in batch]), most_out=VERIFY_TOKENS, model=w.run.model, effort=LOW, live=w.live,
+        schema=verify_shape([q.id for q in batch]), most_out=VERIFY_TOKENS, model=w.run.work_model, effort=LOW, live=w.live,
     )  # fmt: skip
     written = json.loads(reply.text)
     verdicts = [careful(Verdict(question=q.id, **written["verdicts"][q.id]), proofs, again=q.id in state["verdicts"], part=bool(q.part)) for q in batch]
@@ -315,7 +315,7 @@ async def challenge(state: State, runtime: Runtime[Work]) -> State:
     last = {id: all[-1] for id, all in state["verdicts"].items()}
     reply = await w.brain.think(
         w.at, prompts.challenge(w.run, state["scope"], questions, last, await w.cases.proofs(w.run)),
-        schema=challenge_shape([q.id for q in questions]), most_out=CHALLENGE_TOKENS, model=w.run.model, effort=LOW, live=w.live,
+        schema=challenge_shape([q.id for q in questions]), most_out=CHALLENGE_TOKENS, model=w.run.work_model, effort=LOW, live=w.live,
     )  # fmt: skip
     written = json.loads(reply.text)
     found = Challenge(why=written["why"], new=added(questions, written["new"]))
@@ -332,7 +332,7 @@ async def chart(state: State, runtime: Runtime[Work]) -> State:
     if found:
         reply = await w.brain.think(
             w.at, prompts.chart(state["questions"], parts, found, proofs), schema=chart_shape(len(found), len(parts)),
-            most_out=CHART_TOKENS, model=w.run.model, effort=LOW, live=w.live,
+            most_out=CHART_TOKENS, model=w.run.work_model, effort=LOW, live=w.live,
         )  # fmt: skip
         made = checked(json.loads(reply.text), parts, found)
     return {"line": f"Held {count(len(made.rows), 'source')} against {count(len(parts), 'part')}", "save": [ToolCall("Save the table of parts", SAVE_CHART, made.model_dump())]}
@@ -345,7 +345,7 @@ async def write(state: State, runtime: Runtime[Work]) -> State:
     draft, bad = state.get("draft"), state.get("bad", [])
     reply = await w.brain.think(
         w.at, prompts.write(w.run, state["scope"], state["questions"], last, await w.cases.proofs(w.run), draft, bad, state.get("chart"), state.get("chosen", [])),
-        schema=REPORT_SHAPE, most_out=WRITE_TOKENS, model=w.run.model, effort=LOW, live=w.live,
+        schema=REPORT_SHAPE, most_out=WRITE_TOKENS, model=w.run.work_model, effort=LOW, live=w.live,
     )  # fmt: skip
     made = Report.model_validate(json.loads(reply.text))
     line = "Corrected the report" if draft else "Wrote the report"
@@ -361,7 +361,7 @@ async def audit(state: State, runtime: Runtime[Work]) -> State:
     lines = {n: line for n, line in lines_in(draft) if line.facts and line.text.strip() and n not in found}
     if lines:
         reply = await w.brain.think(
-            w.at, prompts.audit(lines, proofs), schema=AUDIT_SHAPE, most_out=AUDIT_TOKENS, model=w.run.model, effort=LOW, live=w.live
+            w.at, prompts.audit(lines, proofs), schema=AUDIT_SHAPE, most_out=AUDIT_TOKENS, model=w.run.work_model, effort=LOW, live=w.live
         )
         wrong = {x["n"]: x["why"] for x in json.loads(reply.text)["wrong"]}
         bad += [Bad(n=n, text=lines[n].text, why=why) for n, why in wrong.items() if n in lines]
