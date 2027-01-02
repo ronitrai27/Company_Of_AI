@@ -11,7 +11,9 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quick start](#quick-start) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Make it yours](#make-the-office-yours) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
+
+<img src=".github/images/demo.gif" width="800" alt="A tour of the office: the agents, backgrounds, furniture, company settings and a team meeting">
 
 </div>
 
@@ -23,6 +25,8 @@ You give your company a goal and a deadline in the evening. The Manager splits i
 
 **Then give Karan, the Researcher, a real question.** He splits it into smaller ones, searches the web, papers, patents and laws, and keeps looking while something is missing. Every fact needs an exact quote from its page, and code checks that the quote is really there. You get a report with its sources, and what could not be proven says so. Ask for a PDF, Word, Markdown or text file, and he carries it to your Vault. Choose neutral mode for a fast answer, or deep mode for a big decision.
 
+**Ask Sara, GTM, to find leads.** She searches Google Maps, Apollo, Hunter, the web and Reddit at the same time, merges the doubles and saves the list as a CSV file in your Vault. The ready ones she adds to HubSpot, Google Sheets or Notion by herself, unless you set that to Never.
+
 ## Meet the team
 
 <div align="center">
@@ -31,6 +35,16 @@ You give your company a goal and a deadline in the evening. The Manager splits i
 <img src=".github/images/team.webp" width="800" alt="The seven furry agents: ROX, Manager. Riya, Product manager. Sara, GTM. Karan, Researcher. Dev, Engineer (SRE). Maya, Customer success. Simran, RevOps and finance.">
 </picture>
 </div>
+
+## Make the office yours
+
+<div align="center">
+<img src=".github/images/looks.webp" width="900" alt="The same office in four looks: Cozy with brick walls, Night with navy panels and a marble floor, Jungle with wood and plants, Minimal with grey tiles">
+</div>
+
+Put on a ready-made look with one click: **Cozy, Night, Minimal or Jungle**. Or build your own: walls, floor, sofas, plants, paintings, drinks, the vault and the background, also with your own picture.
+
+**Share it.** Your office becomes a short code that starts with `AIKYA-`, or a file. Whoever pastes it in **Import design** gets an office that looks like yours. Made a good one? Post the code in [Discussions](https://github.com/ronitrai27/Company_Of_AI/discussions).
 
 ## Quick start
 
@@ -60,6 +74,7 @@ Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm 
 - Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
 - Karan's research needs `TAVILY_API_KEY` to search and `FIRECRAWL_API_KEY` to read pages, and `SERPAPI_API_KEY` for a full patent search.
+- Sara's Google Maps search needs `SERPAPI_API_KEY`, and her web search `TAVILY_API_KEY`. Apollo, Hunter and HubSpot are connected like other apps.
 - Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
 - This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is; use the server setup below.
@@ -90,12 +105,7 @@ New here? Each of these is small, needs no paid API key, and says when it is don
 
 | Issue | You will touch | Skills |
 |---|---|---|
-| [Add a "page not found" page](https://github.com/ronitrai27/Company_Of_AI/issues/30) | The web app | Basic React |
-| [Add more cities to the time zone list](https://github.com/ronitrai27/Company_Of_AI/issues/32) | Settings | A little TypeScript |
-| [Remove unused starter pictures](https://github.com/ronitrai27/Company_Of_AI/issues/33) | The web app | Git only |
 | [Write a backup and restore guide](https://github.com/ronitrai27/Company_Of_AI/issues/34) | The README | A little Docker, clear writing |
-| [Read CSV files](https://github.com/ronitrai27/Company_Of_AI/issues/41) | Company documents | TypeScript |
-| [Check the links in our docs](https://github.com/ronitrai27/Company_Of_AI/issues/42) | CI | GitHub Actions, Markdown |
 | [Keep dependencies up to date](https://github.com/ronitrai27/Company_Of_AI/issues/43) | CI | GitHub, a little YAML |
 
 Want something bigger? These need some experience:
@@ -104,7 +114,6 @@ Want something bigger? These need some experience:
 |---|---|---|
 | [Show a clear message when 3D cannot start](https://github.com/ronitrai27/Company_Of_AI/issues/35) | The 3D office | React, a little Three.js |
 | [Change the plants in the meeting room](https://github.com/ronitrai27/Company_Of_AI/issues/36) | The meeting room | Blender, basic Python, React |
-| [Save and share your office design](https://github.com/ronitrai27/Company_Of_AI/issues/37) | The 3D office | React, TypeScript |
 | [Test the document reader](https://github.com/ronitrai27/Company_Of_AI/issues/38) | Company documents | TypeScript, testing |
 | [Test the main screens in a real browser](https://github.com/ronitrai27/Company_Of_AI/issues/39) | CI | Playwright, GitHub Actions |
 | [Add health checks for the web app and voice](https://github.com/ronitrai27/Company_Of_AI/issues/44) | Docker | Docker Compose |
@@ -113,12 +122,6 @@ Want something bigger? These need some experience:
 On hold until our own model support is ready: [local models such as Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15). Your ideas are welcome there already.
 
 Pick one, comment on it, and follow [CONTRIBUTING.md](CONTRIBUTING.md). See also [all open issues](https://github.com/ronitrai27/Company_Of_AI/issues). Questions are welcome in issues too.
-
-## A look inside
-
-<div align="center">
-<img src=".github/images/demo.gif" width="800" alt="A tour of the office: the agents, backgrounds, furniture, company settings and a team meeting">
-</div>
 
 ## How it fits together
 
