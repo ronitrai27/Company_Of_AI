@@ -12,6 +12,14 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
+<p>Aikya would not be possible without
+<a href="https://github.com/sarvamai"><img src="https://github.com/sarvamai.png?size=48" width="20" height="20" align="top" alt=""> Sarvam</a>,
+<a href="https://github.com/temporalio/temporal"><img src="https://github.com/temporalio.png?size=48" width="20" height="20" align="top" alt=""> Temporal</a>,
+<a href="https://github.com/langchain-ai/langgraph"><img src="https://github.com/langchain-ai.png?size=48" width="20" height="20" align="top" alt=""> LangGraph</a>,
+<a href="https://github.com/blender/blender"><img src="https://github.com/blender.png?size=48" width="20" height="20" align="top" alt=""> Blender</a>,
+<a href="https://github.com/firecrawl/firecrawl"><img src="https://github.com/firecrawl.png?size=48" width="20" height="20" align="top" alt=""> Firecrawl</a> and
+<a href="https://github.com/ComposioHQ/composio"><img src="https://github.com/ComposioHQ.png?size=48" width="20" height="20" align="top" alt=""> Composio</a>. Thank you!</p>
+
 [Quick start](#quick-start) · [Make it yours](#make-the-office-yours) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
 
 <img src=".github/images/demo.gif" width="800" alt="A tour of the office: the agents, backgrounds, furniture, company settings and a team meeting">
