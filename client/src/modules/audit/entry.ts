@@ -144,7 +144,7 @@ const sentence = (text: string) =>
 const RISKY = new Set(
   Object.values(APP_TOOLS)
     .flat()
-    .filter((group) => group.kind === "send" || group.kind === "delete")
+    .filter((group) => ["send", "post", "delete"].includes(group.kind))
     .flatMap((group) => Object.keys(group.tools)),
 );
 

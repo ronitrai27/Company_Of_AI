@@ -9,8 +9,8 @@ export type App = {
   about: string;
   /** Set for apps without a login page: they give out a key, which the user types on Composio's page. */
   key?: "API_KEY" | "BEARER_TOKEN";
-  /** Set when one role alone uses it. The others never see it in their panel. */
-  only?: "Researcher";
+  /** Set when only specialists use it. The others never see it in their panel. */
+  only?: ("Researcher" | "GTM")[];
 };
 
 export const APPS: App[] = [
@@ -19,7 +19,12 @@ export const APPS: App[] = [
   { slug: "notion", name: "Notion", about: "Notes and docs" },
   { slug: "googledrive", name: "Google Drive", about: "Files" },
   { slug: "googlesheets", name: "Google Sheets", about: "Spreadsheets" },
-  { slug: "hubspot", name: "HubSpot", about: "Contacts and deals" },
+  {
+    slug: "hubspot",
+    name: "HubSpot",
+    about: "Contacts and deals",
+    only: ["GTM"],
+  },
   { slug: "stripe", name: "Stripe", about: "Payments" },
   { slug: "quickbooks", name: "QuickBooks", about: "Accounting" },
   { slug: "linear", name: "Linear", about: "Issues and plans" },
@@ -32,7 +37,28 @@ export const APPS: App[] = [
     about: "Dashboards and alerts",
     key: "BEARER_TOKEN",
   },
-  { slug: "googlecalendar", name: "Google Calendar", about: "Meetings" },
+  {
+    slug: "googlecalendar",
+    name: "Google Calendar",
+    about: "Meetings",
+    only: ["GTM"],
+  },
+  { slug: "calendly", name: "Calendly", about: "Booking links", only: ["GTM"] },
+  {
+    slug: "apollo",
+    name: "Apollo",
+    about: "Leads and emails",
+    key: "API_KEY",
+    only: ["GTM"],
+  },
+  {
+    slug: "hunter",
+    name: "Hunter",
+    about: "Work emails",
+    key: "API_KEY",
+    only: ["GTM"],
+  },
+  { slug: "fathom", name: "Fathom", about: "Meeting notes", only: ["GTM"] },
   { slug: "jira", name: "Jira", about: "Issues and projects" },
   { slug: "googledocs", name: "Google Docs", about: "Documents" },
   { slug: "confluence", name: "Confluence", about: "Company knowledge" },
@@ -47,25 +73,25 @@ export const APPS: App[] = [
     slug: "google_search_console",
     name: "Search Console",
     about: "Google searches",
-    only: "Researcher",
+    only: ["Researcher"],
   },
   {
     slug: "google_analytics",
     name: "Google Analytics",
     about: "Website visitors",
-    only: "Researcher",
+    only: ["Researcher"],
   },
   {
     slug: "reddit",
     name: "Reddit",
     about: "What people say",
-    only: "Researcher",
+    only: ["Researcher", "GTM"],
   },
   {
     slug: "youtube",
     name: "YouTube",
     about: "Videos and comments",
-    only: "Researcher",
+    only: ["Researcher"],
   },
 ];
 
