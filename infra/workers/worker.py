@@ -22,6 +22,7 @@ from agent_runtime.gtm import Gtm
 from agent_runtime.manager import Manager
 from agent_runtime.researcher import Researcher
 from agent_runtime.shared.brain import Brain
+from agent_runtime.shared.providers import default_model
 from agent_runtime.shared.live import SILENT, Live
 from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, Run, ToolResult
 from agent_runtime.shared.tools import Policy
@@ -56,11 +57,12 @@ class NotSetUp:
 
 def make_team(pool: Pool) -> tuple[Agent, list[Coroutine[Any, Any, None]]]:
     """Every agent we have, by role. A new one gets its line here. And what has to run beside them."""
-    if missing := [name for name in ("OPENAI_API_KEY", "POLICY_TOKEN") if not os.environ.get(name)]:
+    missing = [] if default_model() else ["OPENAI_API_KEY, ANTHROPIC_API_KEY or SARVAM_API_KEY"]
+    if missing := missing + [name for name in ("POLICY_TOKEN",) if not os.environ.get(name)]:
         logging.warning("agents can't work: %s missing", ", ".join(missing))
         return NotSetUp(missing), []
     policy = Policy(os.environ.get("POLICY_URL") or "http://127.0.0.1:8090", os.environ["POLICY_TOKEN"])
-    brain = Brain(policy, os.environ["OPENAI_API_KEY"])
+    brain = Brain(policy, os.environ.get("OPENAI_API_KEY") or "")
     agents: dict[str, Agent] = {
         "Manager": Manager(policy, brain, Whiteboard(pool)),
         "Researcher": Researcher(policy, brain, CaseFile(pool)),

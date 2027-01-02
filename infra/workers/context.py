@@ -60,6 +60,9 @@ SELECT left(f.content, %s) AS text FROM vault_files f JOIN sessions s ON s.tenan
  WHERE s.id = %s AND f.name = 'company-info.md'"""
 # Work from a card has no chat, so nobody to take it from: then it is the file that was changed last
 ABOUT_ANY = "SELECT left(content, %s) AS text FROM vault_files WHERE name = 'company-info.md' ORDER BY updated_at DESC LIMIT 1"
+FILES = """
+SELECT f.name FROM vault_files f JOIN sessions s ON s.tenant_id = f.tenant_id AND s.user_id = f.user_id
+ WHERE s.id = %s ORDER BY f.updated_at DESC LIMIT 30"""
 CARD = """
 SELECT c.title, c.status, c.status_reason, c.deadline, c.status_at, c.created_at, a.name AS owner, jsonb_array_length(c.done_when) AS points,
        (SELECT count(*) FROM jsonb_array_elements(c.done_when) d WHERE d ->> 'done' = 'true') AS checked
@@ -87,6 +90,7 @@ async def load_run(db: Connection, id: str) -> Run:
     chat = await rows(EARLIER, CHAT_TEXT, session, run["created_at"], id, CHAT) if session else []
     waits = await rows(WAITS, session, id) if session else []
     about = await (rows(ABOUT, COMPANY, session) if session else rows(ABOUT_ANY, COMPANY))
+    files = await rows(FILES, session) if session else []
     work = await rows(WORK, LAST_WORK, WORK_TEXT, run["agent_id"], session, session, WORKS) if run["kind"] == "chat" else []
     going = await rows(GOING_ON, session, run["agent_id"], run["created_at"] - GOING) if run["kind"] == "chat" and session else []
     asked, open_cards = run["created_at"], await rows(ON_BOARD, OPEN)
@@ -100,6 +104,7 @@ async def load_run(db: Connection, id: str) -> Run:
         kind=run["kind"],
         depth=run["role_config"].get("depth") or "neutral",
         model=run["role_config"].get("model") or "",
+        work_model=run["role_config"].get("work_model") or run["role_config"].get("model") or "",  # none chosen: the same
         wishes=run["role_config"].get("instructions") or "",
         apps=run["apps"],
         asked_at=run["created_at"].astimezone(zone),
@@ -111,6 +116,7 @@ async def load_run(db: Connection, id: str) -> Run:
         work=[f"“{w['title']}”, asked {w['created_at'].astimezone(zone):%d %B, %H:%M}: {w['status']}{f", saved in the Vault as {w['files']}" if w['files'] else ''}\n{w['result']}".strip() for w in work],
         going={w["id"]: f"{w['title']}\n{w['task']}" for w in going},
         company=about[0]["text"] if about else "",
+        vault=[f["name"] for f in files],
     )  # fmt: skip
 
 
