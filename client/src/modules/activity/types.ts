@@ -100,6 +100,12 @@ export const Filed = z
   .object({ agent: z.string(), name: z.string(), savedAt: z.number() })
   .nullable();
 
+/** The newest email an agent attached a Vault file to, so it can fetch the file in the office when there is a new one. */
+export const Taken = z
+  .object({ agent: z.string(), takenAt: z.number() })
+  .nullable();
+
+export type Taken = z.infer<typeof Taken>;
 export type Live = z.infer<typeof Live>;
 export type Finished = z.infer<typeof Finished>;
 export type Filed = z.infer<typeof Filed>;

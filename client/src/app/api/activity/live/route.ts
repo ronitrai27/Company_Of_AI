@@ -2,7 +2,12 @@
 // And the newest background work that is done, and the newest file in the Vault. Contract: Live, Finished and Filed in shared/activity.schema.json
 import type { NextRequest } from "next/server";
 import { type Change, onChanges } from "@/modules/activity/changes";
-import { loadFiled, loadFinished, loadLive } from "@/modules/activity/server";
+import {
+  loadFiled,
+  loadFinished,
+  loadLive,
+  loadTaken,
+} from "@/modules/activity/server";
 import { type EventStream, eventStream } from "@/modules/activity/sse";
 import { owner } from "@/modules/auth/session";
 
@@ -34,15 +39,17 @@ async function follow(me: Me, { send, close }: EventStream) {
     again = false;
     reading = true;
     try {
-      const [live, finished, filed] = await Promise.all([
+      const [live, finished, filed, taken] = await Promise.all([
         loadLive(me),
         loadFinished(me),
         loadFiled(me),
+        loadTaken(me),
       ]);
       shown = live?.run.id;
       send("live", live);
       send("filed", filed); // first: carrying the file comes before the jump
       send("finished", finished);
+      send("taken", taken);
     } catch (error) {
       console.error("live stream", error);
       return close();

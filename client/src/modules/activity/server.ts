@@ -12,6 +12,7 @@ import type {
   Session,
   Snapshot,
   Step,
+  Taken,
 } from "./types";
 
 /** What one panel looks at: an agent, and maybe one older chat of it. */
@@ -135,6 +136,22 @@ export function loadFiled({ tenantId, userId }: Owner): Promise<Filed> {
       `SELECT a.slug AS agent, f.name, ${ms("f.created_at")} AS "savedAt" FROM vault_files f
          JOIN runs r ON r.id = f.run_id JOIN agents a ON a.id = r.agent_id
         WHERE f.user_id = $1 AND a.slug IS NOT NULL ORDER BY f.created_at DESC LIMIT 1`,
+      [userId],
+    );
+    return rows[0] ?? null;
+  });
+}
+
+/** The newest email of this user's chats that an agent attached a Vault file to. */
+export function loadTaken({ tenantId, userId }: Owner): Promise<Taken> {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<NonNullable<Taken>>(
+      `SELECT a.slug AS agent, ${ms("s.started_at")} AS "takenAt" FROM run_steps s
+         JOIN runs r ON r.id = s.run_id JOIN agents a ON a.id = r.agent_id
+         JOIN sessions c ON c.id = r.session_id
+        WHERE c.user_id = $1 AND a.slug IS NOT NULL AND s.tool = 'gmail_send' AND s.started_at IS NOT NULL
+          AND jsonb_typeof(s.input -> 'vault_files') = 'array' AND jsonb_array_length(s.input -> 'vault_files') > 0
+        ORDER BY s.started_at DESC LIMIT 1`,
       [userId],
     );
     return rows[0] ?? null;
