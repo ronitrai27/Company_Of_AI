@@ -18,6 +18,14 @@ export type SlotId =
   | "painting_manager"
   | "painting_lounge";
 
+/** The walls and the floor: they are always there, only what covers them changes. */
+export type SurfaceId = "wall" | "floor";
+
+export type PlaceId = SlotId | SurfaceId;
+
+/** What the user changed: place to item, null for an emptied place. */
+export type Placed = Partial<Record<PlaceId, string | null>>;
+
 /** A place in the office where one of several things can stand. */
 export type Slot = {
   id: SlotId;
@@ -35,6 +43,7 @@ export type Slot = {
   start: string | null;
 };
 
+// A design code (officeCode.ts) stores the position in these lists: only add at the end, never move or remove.
 export const ITEMS: Record<Kind, DecorItem[]> = {
   plant: [
     { id: "original", name: "Leafy fern" },
@@ -78,6 +87,28 @@ export const ITEMS: Record<Kind, DecorItem[]> = {
     { id: "original", name: "Water cooler" },
   ],
 };
+
+/** Made by infra/blender/surfaces.py. The first one is part of the room itself and has no model. */
+export const SURFACES: { id: SurfaceId; name: string; items: DecorItem[] }[] = [
+  {
+    id: "wall",
+    name: "Walls",
+    items: [
+      { id: "original", name: "Plaster" },
+      { id: "brick", name: "Brick" },
+      { id: "navy", name: "Navy panels" },
+    ],
+  },
+  {
+    id: "floor",
+    name: "Floor",
+    items: [
+      { id: "original", name: "Grey tiles" },
+      { id: "wood", name: "Real wood" },
+      { id: "marble", name: "Marble" },
+    ],
+  },
+];
 
 /** In the order in which the Next button walks through them. */
 export const SLOTS: Slot[] = [
@@ -171,13 +202,11 @@ export const slotOf = (id: SlotId) => SLOTS.find((s) => s.id === id) as Slot;
 export const slotAfter = (id: SlotId) =>
   SLOTS[(SLOTS.findIndex((s) => s.id === id) + 1) % SLOTS.length];
 
-export const modelOf = (slot: SlotId, item: string) =>
+export const modelOf = (slot: PlaceId, item: string) =>
   `/models/decor/${slot}/${item}.glb`;
 
-export const pictureOf = (kind: Kind, item: string) =>
+export const pictureOf = (kind: Kind | SurfaceId, item: string) =>
   `/decor/${kind}_${item}.webp`;
-
-type Placed = Partial<Record<SlotId, string | null>>;
 
 /** What stands in a slot now. Something we no longer have, or an empty place that must not be empty, gives the first item. */
 export function itemIn(slot: Slot, placed: Placed): string | null {
@@ -186,4 +215,20 @@ export function itemIn(slot: Slot, placed: Placed): string | null {
   return ITEMS[slot.kind].some((i) => i.id === id)
     ? (id as string)
     : slot.start;
+}
+
+/** What covers the walls or the floor now. */
+export function coverOf(id: SurfaceId, placed: Placed): string {
+  const items = SURFACES.find((s) => s.id === id)?.items ?? [];
+  return items.find((i) => i.id === placed[id])?.id ?? "original";
+}
+
+/** May this item be in this place? */
+export function fits(place: string, item: unknown): boolean {
+  const surface = SURFACES.find((s) => s.id === place);
+  if (surface) return surface.items.some((i) => i.id === item);
+  const slot = SLOTS.find((s) => s.id === place);
+  if (!slot) return false;
+  if (item === null) return Boolean(slot.removable);
+  return ITEMS[slot.kind].some((i) => i.id === item);
 }
