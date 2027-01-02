@@ -101,7 +101,7 @@ message -> search maps, Apollo and Hunter, web and Reddit at the same time
         -> add the ready ones to HubSpot, or else Google Sheets or Notion (no asking, `free_for` in shared/tools.json) -> answer
 ```
 
-It works inside the chat. Cards for it wait on the whiteboard: nothing starts them yet (`docs/GTM_plan.md`).
+It works inside the chat.
 
 ## A new agent
 

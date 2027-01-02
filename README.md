@@ -18,11 +18,24 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 
 </div>
 
+## What's new
+
+- **Karan, the Researcher, is here:** real questions in, a report with its sources in your Vault.
+- **Sara's GTM tools are connected:** Gmail, Google Sheets, Notion, Google Calendar, Calendly, HubSpot, Apollo, Hunter, Fathom and Reddit.
+- **Sarvam Token Factory:** GLM 5.3, DeepSeek V4.1 Flash and Sarvam 105B, next to the OpenAI and Claude models. A few checks remain.
+- **OpenRouter:** add its models from any agent's page with **Add custom model**.
+
+## What's next
+
+- **Sara, the GTM agent:** building her out.
+- **Local models:** [Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15), LM Studio and vLLM.
+- **Karan, the Researcher:** fixes and the remaining phases.
+
 ## What we are building
 
 You give your company a goal and a deadline in the evening. The Manager splits it into cards on a whiteboard, the other agents work through them overnight, and in the morning they tell you what got done in a spoken standup. Nothing is sent, posted or paid for until you approve it, unless you set that kind of action to Allow.
 
-**Start with the Manager.** Type, or say "Hey" and its name. It reads your Gmail, Notion and Google Docs, searches the web, puts tasks on the whiteboard and asks before it sends anything. You see every step it took. The rest of the team is next.
+**Start with the Manager.** Type, or say "Hey" and its name. It reads your Gmail, Notion and Google Docs, searches the web, puts tasks on the whiteboard and asks before it sends anything. You see every step it took.
 
 **Then give Karan, the Researcher, a real question.** He splits it into smaller ones, searches the web, papers, patents and laws, and keeps looking while something is missing. Every fact needs an exact quote from its page, and code checks that the quote is really there. You get a report with its sources, and what could not be proven says so. Ask for a PDF, Word, Markdown or text file, and he carries it to your Vault. Choose neutral mode for a fast answer, or deep mode for a big decision.
 
@@ -80,6 +93,7 @@ Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm 
 
 - Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
+- The Claude models need `ANTHROPIC_API_KEY`, there too. Sarvam's GLM 5.3, DeepSeek V4.1 Flash and Sarvam 105B need `SARVAM_API_KEY`, and you can add models from OpenRouter with `OPENROUTER_API_KEY`.
 - Karan's research needs `TAVILY_API_KEY` to search and `FIRECRAWL_API_KEY` to read pages, and `SERPAPI_API_KEY` for a full patent search.
 - Sara's Google Maps search needs `SERPAPI_API_KEY`, and her web search `TAVILY_API_KEY`. Apollo, Hunter and HubSpot are connected like other apps.
 - Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
@@ -102,7 +116,7 @@ docker compose up -d --build
 docker compose logs web
 ```
 
-The logs show a link to set up your office. It works once: choose a name and a password there. HTTPS is set up for you, and everything starts again after a reboot. Voice calls are not part of the server setup yet: they work on your own computer. Do this before the first start: a database made without these passwords keeps the public ones.
+The logs show a link to set up your office. It works once: choose a name and a password there. HTTPS is set up for you, and everything starts again after a reboot. Voice calls run on your own computer. Do this before the first start: a database made without these passwords keeps the public ones.
 
 </details>
 
@@ -126,8 +140,6 @@ Want something bigger? These need some experience:
 | [Add health checks for the web app and voice](https://github.com/ronitrai27/Company_Of_AI/issues/44) | Docker | Docker Compose |
 | [Add keyboard shortcuts](https://github.com/ronitrai27/Company_Of_AI/issues/45) | The 3D office | React, accessibility |
 
-On hold until our own model support is ready: [local models such as Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15). Your ideas are welcome there already.
-
 Pick one, comment on it, and follow [CONTRIBUTING.md](CONTRIBUTING.md). See also [all open issues](https://github.com/ronitrai27/Company_Of_AI/issues). Questions are welcome in issues too.
 
 ## How it fits together
@@ -140,7 +152,7 @@ We are building Aikya in three planes, so that the part that does the work can n
 | **Execution plane** | Temporal · Models · Tools · Sandbox | |
 | **Learning plane** | Traces · Memory · Feedback · Optimization | |
 
-In the picture below, every box has code in this repo today. Solid lines are connected, dashed lines are still to come.
+In the picture below, every box has code in this repo today. Solid lines are connected, dashed lines come next.
 
 ```mermaid
 flowchart LR

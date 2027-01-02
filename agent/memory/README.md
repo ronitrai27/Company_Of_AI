@@ -15,8 +15,6 @@ The memory every agent imports, as `agent_memory`.
 
 Start with `middleware.py`, then `formation.py`.
 
-Not built yet: nightly dreaming, learned skills, the Temporal workflow around `form()`.
-
 ## Use it in an agent
 
 Add it to the agent's project with `uv add --editable ../../memory` (add `[local]` for the free embedding model).

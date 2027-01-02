@@ -7,7 +7,6 @@ Postgres 18 + pgvector. Plain SQL migrations, numbered (`0001_init.sql`, ...).
 - Chats and runs live in `0010_runs.sql`: `sessions`, `runs`, `run_steps`. Changes are announced with NOTIFY (`activity` for the side panel, `dispatch` for the worker), ids only.
 - The worker connects with `WORKER_DATABASE_URL` (role `worker_user`, `0011_worker_role.sql`). It saves runs, steps and replies, and can't change permissions, settings or budgets, or make a run.
 - `app_dispatch` is the only role that sees across tenants: ids of unfinished runs, nothing else.
-- Not done yet: `events` and `usage` partitioned by day.
 
 Start the database and apply migrations (needs `DATABASE_URL`, `APP_DATABASE_URL`, `AUTH_DATABASE_URL` and `WORKER_DATABASE_URL`, see `.env.example`):
 
