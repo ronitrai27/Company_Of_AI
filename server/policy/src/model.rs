@@ -21,8 +21,11 @@ use crate::rules;
 /// Above this OpenAI charges more, and no agent of ours should need it.
 const MOST_TOKENS_IN: u32 = 272_000;
 
+/// A model added in the app: custom:<name>|<url of its server>.
+const OWN: &str = "custom:";
+
 /// Dollars per million tokens (shared/models.json).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 struct Price {
     r#in: f64,
     cached: f64,
@@ -30,10 +33,25 @@ struct Price {
     out: f64,
 }
 
-static PRICES: LazyLock<HashMap<String, Price>> = LazyLock::new(|| {
+/// What a model costs. Some cost more for the whole call once it reads a lot.
+#[derive(Debug, Deserialize)]
+struct Listed {
+    #[serde(flatten)]
+    price: Price,
+    long: Option<Long>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Long {
+    over: u32,
+    #[serde(flatten)]
+    price: Price,
+}
+
+static PRICES: LazyLock<HashMap<String, Listed>> = LazyLock::new(|| {
     #[derive(Deserialize)]
     struct File {
-        models: HashMap<String, Price>,
+        models: HashMap<String, Listed>,
     }
     // A broken file means no prices, so no model can be used. The test below finds it first.
     serde_json::from_str::<File>(include_str!("../../../shared/models.json")).map(|file| file.models).unwrap_or_default()
@@ -77,13 +95,37 @@ pub struct Cost {
     pub usd: f64,
 }
 
-fn price(model: &str) -> Result<&'static Price, Error> {
-    PRICES.get(model).ok_or_else(|| Error::BadRequest(format!("{model} is not in shared/models.json, so we don't know its price")))
+/// The price of one call that reads `tokens_in`. Your own model costs what .env says, nothing without it.
+fn price(model: &str, tokens_in: u32) -> Result<Price, Error> {
+    if model.starts_with(OWN) {
+        return Ok(own_price());
+    }
+    let listed = PRICES.get(model).ok_or_else(|| Error::BadRequest(format!("{model} is not in shared/models.json, so we don't know its price")))?;
+    Ok(match &listed.long {
+        Some(long) if tokens_in > long.over => long.price,
+        _ => listed.price,
+    })
+}
+
+fn own_price() -> Price {
+    let read = |name: &str| std::env::var(name).ok().and_then(|text| text.trim().parse::<f64>().ok()).filter(|usd| *usd >= 0.0).unwrap_or(0.0);
+    let (r#in, out) = (read("CUSTOM_MODEL_PRICE_IN"), read("CUSTOM_MODEL_PRICE_OUT"));
+    Price { r#in, cached: r#in, cache_write: r#in, out }
+}
+
+/// Who gets the money.
+fn provider(model: &str) -> &'static str {
+    match model {
+        own if own.starts_with(OWN) => "custom",
+        sarvam if sarvam.starts_with("sarvam:") => "sarvam",
+        claude if claude.starts_with("claude-") => "anthropic",
+        _ => "openai",
+    }
 }
 
 /// The most one model call can cost.
 pub fn most_usd(model: &str, most_in: u32, most_out: u32) -> Result<f64, Error> {
-    let price = price(model)?;
+    let price = price(model, most_in)?;
     if most_in > MOST_TOKENS_IN {
         return Err(Error::BadRequest(format!("too long: a model gets at most {MOST_TOKENS_IN} tokens")));
     }
@@ -143,7 +185,7 @@ pub async fn settle(pool: &PgPool, done: &Settle) -> Result<Cost, Error> {
     if !row.reserved {
         return Ok(Cost { call_id: done.call_id, usd: row.usd }); // asked again: it is already saved
     }
-    let price = price(&row.name)?;
+    let price = price(&row.name, done.tokens_in)?;
     let plain = done.tokens_in.saturating_sub(done.cached).saturating_sub(done.cache_write);
     let usd = (f64::from(plain) * price.r#in
         + f64::from(done.cached) * price.cached
@@ -152,10 +194,11 @@ pub async fn settle(pool: &PgPool, done: &Settle) -> Result<Cost, Error> {
         / 1e6;
     let units = json!({ "tokens_in": done.tokens_in, "cached": done.cached, "cache_write": done.cache_write, "tokens_out": done.tokens_out });
     sqlx::query!(
-        "UPDATE usage SET usd = $2::float8::numeric, units = $3, provider = 'openai', reserved = false WHERE id = $1",
+        "UPDATE usage SET usd = $2::float8::numeric, units = $3, provider = $4, reserved = false WHERE id = $1",
         done.call_id,
         usd,
-        units
+        units,
+        provider(&row.name)
     )
     .execute(&mut *tx)
     .await?;
@@ -170,10 +213,18 @@ mod tests {
     #[test]
     fn every_model_a_founder_can_choose_has_a_price() {
         let page = include_str!("../../../client/src/modules/agent/options.ts");
-        let models: Vec<&str> = page.split("id: \"gpt-").skip(1).filter_map(|rest| rest.split('"').next()).collect();
-        assert!(models.len() >= 5, "options.ts looks different now: {models:?}");
+        let ids = page.split("id: \"").skip(1).filter_map(|rest| rest.split('"').next());
+        let models: Vec<&str> = ids.filter(|id| ["gpt-", "claude-", "sarvam:"].iter().any(|maker| id.starts_with(maker))).collect();
+        assert!(models.len() >= 10, "options.ts looks different now: {models:?}");
         for model in models {
-            assert!(price(&format!("gpt-{model}")).is_ok(), "gpt-{model}");
+            assert!(price(model, 1).is_ok(), "{model}");
         }
+    }
+
+    #[test]
+    fn a_long_call_of_haiku_costs_more_and_your_own_model_is_known() {
+        assert!(most_usd("claude-haiku-5-5", 200_000, 0).unwrap() > 2.0 * most_usd("claude-haiku-5-5", 100_000, 0).unwrap());
+        assert!(most_usd("custom:qwen3:8b", 1_000, 1_000).is_ok());
+        assert!(most_usd("gpt-9", 1, 1).is_err());
     }
 }
