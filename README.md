@@ -8,6 +8,7 @@
 Each one has a name, a voice, a job and a desk in your own 3D office.
 
 [![CI](https://github.com/ronitrai27/Company_Of_AI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ronitrai27/Company_Of_AI/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ronitrai27/Company_Of_AI)](https://github.com/ronitrai27/Company_Of_AI/releases/latest)
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
@@ -59,6 +60,12 @@ docker compose up
 Open <http://localhost:3000/auth> and enter your name. You are the owner of this office; a password is optional on your own computer. To have the Manager answer, put `OPENAI_API_KEY` in a `.env` file; to talk to it, add `SARVAM_API_KEY` too. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
 
 That one command starts six services: the web app, the worker that runs the agents, the policy server, the voice server, Temporal and Postgres. **[SETUP.md](SETUP.md) explains each one**, which key switches on what, and what to do when something is wrong.
+
+**Don't want to build?** This runs the ready-made images of the [newest release](https://github.com/ronitrai27/Company_Of_AI/releases/latest) instead:
+
+```bash
+docker compose -f compose.yaml -f compose.images.yaml up
+```
 
 **Changing the code?** Use this one instead. It starts five services (the worker, the policy server, the voice server, Temporal and Postgres), sets up the database, and restarts a service by itself when you save its code:
 
