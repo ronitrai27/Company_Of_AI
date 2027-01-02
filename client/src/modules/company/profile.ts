@@ -63,6 +63,7 @@ export async function writeProfile(
   intro: Intro,
   linkText: string | null,
 ): Promise<Profile | null> {
+  if (!process.env.OPENAI_API_KEY) return null; // then nothing of the company is sent there
   const source = (kind: string, name: string, content: string) =>
     `<source kind="${kind}" name=${JSON.stringify(name)}>\n${content.replaceAll("</source", "<\\/source")}\n</source>`;
   const input = [

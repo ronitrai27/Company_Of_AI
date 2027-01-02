@@ -1,6 +1,7 @@
 // Server only. Asks the voice server (agent/voice) for a call. It answers only on this computer, never to a browser.
 import { agentRow } from "@/modules/activity/server";
-import { DEFAULT_VOICE, MODELS, VOICES } from "@/modules/agent/options";
+import { defaultModel } from "@/modules/agent/models";
+import { DEFAULT_VOICE, VOICES } from "@/modules/agent/options";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentLook } from "@/modules/office/agents";
@@ -35,7 +36,7 @@ function wishFor(me: Owner, look: AgentLook) {
     if (gone) return null;
     const voice = rows[0].voice ?? DEFAULT_VOICE[look.id];
     const man = VOICES.find((v) => v.id === voice)?.note.startsWith("Male");
-    const model = rows[0].model || MODELS[0].id;
+    const model = rows[0].model || defaultModel();
     return {
       tenant: me.tenantId,
       user: me.userId,
