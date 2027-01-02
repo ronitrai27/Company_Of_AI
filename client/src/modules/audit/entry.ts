@@ -1,7 +1,7 @@
 // One entry of the audit log, and how it reads. Used by the page, the search and the export, so they always agree.
 // Contract: shared/audit.schema.json
 import { kindOf, OTHER } from "../activity/stepKinds.ts";
-import { MODELS, VOICES } from "../agent/options.ts";
+import { modelName, VOICES } from "../agent/options.ts";
 import { APPS } from "../connections/apps.ts";
 import { APP_TOOLS, toolName } from "../connections/tools.ts";
 import type { Settings } from "../settings/options.ts";
@@ -31,6 +31,8 @@ export type Detail = {
   changes?: Change[];
   kind?: string | null;
   tool?: string;
+  /** [label, words]: who it went to, which file or page */
+  about?: [string, string][];
 };
 
 export const TYPES = {
@@ -127,7 +129,11 @@ const AGENT: Record<string, [string, (v: unknown) => string]> = {
   name: ["Name", plain],
   voice: ["Voice", voice],
   depth: ["Research mode", plain],
-  model: ["Model", (v) => MODELS.find((m) => m.id === v)?.name ?? String(v)],
+  model: ["Conversational model", (v) => modelName(String(v))],
+  workModel: [
+    "Execution model",
+    (v) => (v ? modelName(String(v)) : "Same as conversational model"),
+  ],
   instructions: ["Extra instructions", plain],
 };
 
@@ -173,7 +179,11 @@ export function storyOf(entry: Entry): Story {
       what: tool,
       more: sentence(reason.replace(action, `"${tool}"`)),
       badge: "Refused",
-      lines: [...(app ? [["App", app] as [string, string]] : []), ...task],
+      lines: [
+        ...(app ? [["App", app] as [string, string]] : []),
+        ...(detail.about ?? []),
+        ...task,
+      ],
     };
   }
 
@@ -259,11 +269,18 @@ export function storyOf(entry: Entry): Story {
   }
 
   const reading = detail.kind === "read";
+  const about = detail.about ?? [];
+  // the small line: "To a@b.com · Files report.pdf". An address or an id is only for the opened entry
+  const said = about
+    .filter(([name]) => name !== "Link" && name !== "Id")
+    .map(([name, text]) => (name === "Name" ? text : `${name} ${text}`))
+    .join(" · ");
   return {
     did: reading ? "read" : "used",
     what: reading ? app : toolLabel(action),
-    more: run?.title ?? (reading ? "" : app),
+    more: said || (run?.title ?? (reading ? "" : app)),
     lines: [
+      ...about,
       ...(reading
         ? ([["First tool", toolLabel(action)]] as [string, string][])
         : []),

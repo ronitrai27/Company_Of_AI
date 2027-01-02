@@ -136,6 +136,19 @@ export function AuditRow({
 const Line = ({ name, text }: { name: string; text: string }) => (
   <>
     <dt className="text-neutral-600">{name}</dt>
-    <dd className="break-words text-neutral-900">{text}</dd>
+    <dd className="break-words text-neutral-900">
+      {name === "Link" && text.startsWith("https://") ? (
+        <a
+          href={text}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          {text}
+        </a>
+      ) : (
+        text
+      )}
+    </dd>
   </>
 );
