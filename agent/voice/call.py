@@ -36,7 +36,8 @@ LONGEST_FIRST = 2000  # characters
 @dataclass(frozen=True)
 class Keys:
     sarvam: str  # hears and speaks
-    openai: str  # thinks
+    openai: str  # thinks, with a GPT model. Empty if there is none
+    anthropic: str  # thinks, with a Claude model. Empty if there is none
     policy: str  # proves to server/policy that we are our own runtime
     policy_url: str
 
@@ -50,7 +51,7 @@ class Call:
         key = keys.sarvam
         self.stt = SarvamSTT(key, self._on_text, self._on_problem, keyterms=[wish.agent.name])
         self.tts = SarvamTTS(key, wish.agent.voice)
-        self.languages, self.intent, self.talker = LanguageCheck(key), Intent(key), Talker(wish.agent, keys.openai, Bill(keys.policy_url, keys.policy, wish))
+        self.languages, self.intent, self.talker = LanguageCheck(key), Intent(key), Talker(wish.agent, keys.openai, keys.anthropic, Bill(keys.policy_url, keys.policy, wish))
         self.ears = Ears(self.stt, self._on_ears)
         chat = Chat(pool, wish)
         self.over = asyncio.Event()

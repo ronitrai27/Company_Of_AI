@@ -24,6 +24,7 @@ import livekit_server
 from agent import Wish
 from call import MAX_CALL_S, Call, Keys
 from chat import Pool, make_pool
+from talker import server
 
 PORT = 8091
 HOSTS = {f"{name}:{PORT}" for name in ("localhost", "127.0.0.1", "voice")}
@@ -41,9 +42,22 @@ async def only_the_web_app(request: web.Request, handler: Callable[[web.Request]
 
 
 def keys() -> Keys | None:
-    sarvam, openai, policy = (os.environ.get(name) or "" for name in ("SARVAM_API_KEY", "OPENAI_API_KEY", "POLICY_TOKEN"))
+    names = ("SARVAM_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "POLICY_TOKEN")  # Sarvam's is also a model's
+    sarvam, openai, anthropic, policy = (os.environ.get(name) or "" for name in names)
     url = os.environ.get("POLICY_URL") or "http://127.0.0.1:8090"
-    return Keys(sarvam, openai, policy, url) if sarvam and openai and policy else None
+    return Keys(sarvam, openai, anthropic, policy, url) if sarvam and policy else None
+
+
+def cant_talk(model: str, keys: Keys) -> str:
+    """Why an agent with this model can't be called. Empty: it can."""
+    if model.startswith("sarvam:"):
+        return ""  # its key is the voice's
+    if model.startswith("custom:"):
+        key = server(model)[1]
+        return f"{key} is missing" if key and not os.environ.get(key) else ""
+    if model.startswith("claude-"):
+        return "" if keys.anthropic else "ANTHROPIC_API_KEY is missing"
+    return "" if keys.openai else "OPENAI_API_KEY is missing"
 
 
 async def health(_: web.Request) -> web.Response:
@@ -53,11 +67,13 @@ async def health(_: web.Request) -> web.Response:
 async def start_call(request: web.Request) -> web.Response:
     have = keys()
     if not have:
-        raise web.HTTPServiceUnavailable(text="SARVAM_API_KEY, OPENAI_API_KEY or POLICY_TOKEN is missing")
+        raise web.HTTPServiceUnavailable(text="SARVAM_API_KEY or POLICY_TOKEN is missing")
     try:
         wish = Wish.model_validate_json(await request.text())
     except ValidationError as error:
         raise web.HTTPBadRequest(text=str(error)) from None
+    if why := cant_talk(wish.agent.model, have):
+        raise web.HTTPServiceUnavailable(text=why)
 
     if old := calls.get(wish.tenant):
         old.cancel()
