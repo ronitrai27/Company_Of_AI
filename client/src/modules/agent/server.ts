@@ -6,7 +6,8 @@ import type { Owner } from "@/modules/auth/session";
 import { type SavedTools, startTools } from "@/modules/connections/tools";
 import { asTenant } from "@/modules/db/tenant";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
-import { type AgentSettings, DEFAULT_VOICE, DEPTHS, MODELS } from "./options";
+import { defaultModel } from "./models";
+import { type AgentSettings, DEFAULT_VOICE, DEPTHS } from "./options";
 
 /** Only the agents that have a row: the user changed them, or they had work. */
 export function loadAgents(tenantId: string) {
@@ -15,7 +16,8 @@ export function loadAgents(tenantId: string) {
       AgentSettings & { id: AgentId; revoked: boolean }
     >(
       `SELECT slug AS id, name, voice_id AS voice,
-              role_config->>'model' AS model, role_config->>'instructions' AS instructions,
+              role_config->>'model' AS model, role_config->>'work_model' AS "workModel",
+              role_config->>'instructions' AS instructions,
               coalesce(role_config->>'depth', 'neutral') AS depth,
               revoked_at IS NOT NULL AS revoked
          FROM agents WHERE slug IS NOT NULL`,
@@ -32,7 +34,7 @@ async function current(db: PoolClient, id: AgentId) {
       revoked: boolean;
     }
   >(
-    `SELECT name, voice_id AS voice, role_config->>'model' AS model,
+    `SELECT name, voice_id AS voice, role_config->>'model' AS model, role_config->>'work_model' AS "workModel",
             role_config->>'instructions' AS instructions, role_config->>'depth' AS depth, revoked_at IS NOT NULL AS revoked
        FROM agents WHERE slug = $1 FOR UPDATE`,
     [id],
@@ -44,7 +46,8 @@ async function current(db: PoolClient, id: AgentId) {
     settings: {
       name: saved?.name ?? look.name,
       voice: saved?.voice ?? DEFAULT_VOICE[id],
-      model: saved?.model ?? MODELS[0].id,
+      model: saved?.model ?? defaultModel(),
+      workModel: saved?.workModel ?? "",
       instructions: saved?.instructions ?? "",
       depth: saved?.depth ?? DEPTHS[0].id,
     },
@@ -68,6 +71,7 @@ export function saveAgent(me: Owner, id: AgentId, s: AgentSettings) {
         s.voice,
         {
           model: s.model,
+          work_model: s.workModel,
           instructions: s.instructions,
           ...(role === "Researcher" && { depth: s.depth }),
         },

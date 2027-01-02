@@ -1,4 +1,5 @@
 // GET: the agents this company has changed. PUT: save one of them. PATCH { id, revoked }: lay one off or hire them again.
+import { addedModels, missingKey } from "@/modules/agent/models";
 import {
   cleanName,
   INSTRUCTIONS_MAX,
@@ -23,19 +24,35 @@ export async function PUT(request: Request) {
   const body = await request.json().catch(() => null);
   const id = AGENTS.find((a) => a.id === body?.id)?.id;
   const name = cleanName(body?.name);
-  const { voice, model, instructions, depth } = body ?? {};
+  const { voice, model, workModel, instructions, depth } = body ?? {};
   if (
     !id ||
     !name ||
     !isVoice(voice) ||
     !isModel(model) ||
+    !(workModel === "" || isModel(workModel)) ||
     !isDepth(depth) ||
     typeof instructions !== "string" ||
     instructions.length > INSTRUCTIONS_MAX
   )
     return new Response("invalid agent settings", { status: 400 });
 
-  await saveAgent(me, id, { name, voice, model, instructions, depth });
+  const added = await addedModels(me.tenantId);
+  for (const chosen of [model, workModel || model]) {
+    if (chosen.startsWith("custom:") && !added.includes(chosen))
+      return new Response("Add this model first.", { status: 422 });
+    const key = missingKey(chosen);
+    if (key) return new Response(`${key} is missing in .env`, { status: 422 });
+  }
+
+  await saveAgent(me, id, {
+    name,
+    voice,
+    model,
+    workModel,
+    instructions,
+    depth,
+  });
   return new Response(null, { status: 204 });
 }
 

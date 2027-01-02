@@ -34,7 +34,7 @@ export function saveSettings(me: Owner, settings: Settings) {
     await db.query(
       `INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2)
        ON CONFLICT (tenant_id) DO UPDATE
-         SET settings = EXCLUDED.settings, updated_at = now()`,
+         SET settings = company_settings.settings || EXCLUDED.settings, updated_at = now()`, // keeps "models"
       [me.tenantId, settings],
     );
     const changes = changesOf({ ...DEFAULTS, ...rows[0]?.settings }, settings);
