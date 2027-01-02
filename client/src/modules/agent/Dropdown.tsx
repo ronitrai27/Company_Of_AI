@@ -1,7 +1,7 @@
 // A select we can style: a button that opens a list. Mouse and keyboard (arrows, Home, End, Enter,
 // Escape, Tab) work as in the native one.
 import { Check, ChevronDown, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 export function Dropdown({
   id,
@@ -10,6 +10,8 @@ export function Dropdown({
   onDelete,
   options,
   aria,
+  title,
+  wide = false,
   corners = "rounded-xl",
 }: {
   id: string;
@@ -17,7 +19,18 @@ export function Dropdown({
   onChange: (value: string) => void;
   /** gives every row a bin. Called after a second click on "Delete" (or the Delete key twice) */
   onDelete?: (id: string) => void;
-  options: { id: string; name: string; note?: string; icon?: ReactNode }[];
+  /** options of the same group stand together under its name, with a line between groups */
+  options: {
+    id: string;
+    name: string;
+    note?: string;
+    icon?: ReactNode;
+    group?: string;
+  }[];
+  /** what is being chosen, said at the top of the list */
+  title?: string;
+  /** the list is twice as wide as the button, to the right of it */
+  wide?: boolean;
   /** its name, when there is no <label> for it */
   aria?: React.AriaAttributes;
   /** how round the button and its list are, to match what is around it */
@@ -53,7 +66,9 @@ export function Dropdown({
   useEffect(() => {
     if (!open) return;
     list.current?.scrollIntoView({ block: "nearest" });
-    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    list.current
+      ?.querySelectorAll('[role="option"]')
+      [active]?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -126,62 +141,82 @@ export function Dropdown({
           id={`${id}-list`}
           role="listbox"
           tabIndex={-1}
-          className={`absolute inset-x-0 top-full z-10 mt-1.5 max-h-56 origin-top overflow-y-auto ${corners} border border-neutral-300 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0`}
+          className={`absolute top-full z-10 mt-1.5 ${wide ? "left-0 w-[calc(200%+1rem)]" : "inset-x-0"} ${title ? "max-h-80" : "max-h-56"} origin-top overflow-y-auto ${corners} border border-neutral-300 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0`}
         >
-          {options.map((o, i) => (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled by the button, which keeps focus
+          {title && (
             <div
-              key={o.id}
-              id={`${id}-${o.id}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={o.id === value}
-              onMouseDown={(e) => e.preventDefault()} // the button keeps the focus
-              onMouseEnter={() => setActive(i)}
-              onClick={() => pick(i)}
-              className={`flex min-h-8.5 cursor-pointer items-center gap-2 ${corners} px-2.5 py-1 text-[13px] ${
-                i === active ? "bg-neutral-100" : ""
-              }`}
+              role="presentation"
+              className="mb-1 border-b border-neutral-300 px-2.5 pt-1 pb-1.5 text-[13px] font-semibold text-neutral-900"
             >
-              {o.icon}
-              <span
-                className={`truncate font-medium text-neutral-900 ${onDelete ? "min-w-0 flex-1" : ""}`}
-              >
-                {o.name}
-              </span>
-              {sure === o.id ? (
-                <SureRow onYes={() => remove(o.id)} onNo={() => setSure("")} />
-              ) : (
-                <>
-                  <span
-                    className={`truncate text-neutral-600 ${onDelete ? "shrink-0" : "min-w-0 flex-1"}`}
-                  >
-                    {o.note}
-                  </span>
-                  {o.id === value && (
-                    <Check
-                      className="size-4 shrink-0 text-neutral-900"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {onDelete && (
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-label={`Delete ${o.name}`}
-                      title="Delete for good"
-                      onClick={(e) => {
-                        e.stopPropagation(); // not: open this chat
-                        remove(o.id);
-                      }}
-                      className="grid size-6.5 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </>
-              )}
+              {title}
             </div>
+          )}
+          {options.map((o, i) => (
+            <Fragment key={o.id}>
+              {o.group && o.group !== options[i - 1]?.group && (
+                <div
+                  role="presentation"
+                  className={`px-2.5 pb-1 text-xs font-medium text-neutral-600 ${i > 0 ? "mt-1 border-t border-neutral-300 pt-2" : "pt-1"}`}
+                >
+                  {o.group}
+                </div>
+              )}
+              {/* biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled by the button, which keeps focus */}
+              <div
+                id={`${id}-${o.id}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={o.id === value}
+                onMouseDown={(e) => e.preventDefault()} // the button keeps the focus
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(i)}
+                className={`flex min-h-8.5 cursor-pointer items-center gap-2 ${corners} px-2.5 py-1 text-[13px] ${
+                  i === active ? "bg-neutral-100" : ""
+                }`}
+              >
+                {o.icon}
+                <span
+                  className={`truncate font-medium text-neutral-900 ${onDelete ? "min-w-0 flex-1" : ""}`}
+                >
+                  {o.name}
+                </span>
+                {sure === o.id ? (
+                  <SureRow
+                    onYes={() => remove(o.id)}
+                    onNo={() => setSure("")}
+                  />
+                ) : (
+                  <>
+                    <span
+                      className={`truncate text-neutral-600 ${onDelete ? "shrink-0" : "min-w-0 flex-1"}`}
+                    >
+                      {o.note}
+                    </span>
+                    {o.id === value && (
+                      <Check
+                        className="size-4 shrink-0 text-neutral-900"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={`Delete ${o.name}`}
+                        title="Delete for good"
+                        onClick={(e) => {
+                          e.stopPropagation(); // not: open this chat
+                          remove(o.id);
+                        }}
+                        className="grid size-6.5 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </Fragment>
           ))}
         </div>
       )}
