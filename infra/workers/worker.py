@@ -18,6 +18,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from agent_runtime.gtm import Gtm
 from agent_runtime.manager import Manager
 from agent_runtime.researcher import Researcher
 from agent_runtime.shared.brain import Brain
@@ -29,7 +30,7 @@ from dotenv import load_dotenv
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from context import CaseFile, Whiteboard
+from context import CaseFile, LeadFile, Whiteboard
 from database import Pool, make_pool
 from dispatcher import Dispatcher
 from live import Words
@@ -63,6 +64,7 @@ def make_team(pool: Pool) -> tuple[Agent, list[Coroutine[Any, Any, None]]]:
     agents: dict[str, Agent] = {
         "Manager": Manager(policy, brain, Whiteboard(pool)),
         "Researcher": Researcher(policy, brain, CaseFile(pool)),
+        "GTM": Gtm(policy, brain, LeadFile(pool)),
     }
     return Team(agents), [brain.keep_warm()]
 

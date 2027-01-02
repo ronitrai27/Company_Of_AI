@@ -174,6 +174,18 @@ class Whiteboard:
             )
 
 
+class LeadFile:
+    """Where the GTM agent keeps its list of leads: a .csv file in the Vault (db/0029_leads_file.sql)."""
+
+    def __init__(self, pool: Pool) -> None:
+        self.pool = pool
+
+    async def save(self, run: Run, title: str, rows: str) -> str | None:
+        async with as_tenant(self.pool, run.tenant_id) as db:
+            row = await (await db.execute("SELECT app.save_leads(%s, %s, %s) AS name", (run.id, title, rows[:200_000]))).fetchone()
+        return row["name"] if row else None
+
+
 class CaseFile:
     """Where the Researcher writes things down (db/0022_research.sql, 0023, 0025, 0026). Every row has a fixed key, so twice is once."""
 
