@@ -78,7 +78,10 @@ async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) 
     }
     let settings = settings(tx).await?;
     let kind = rules::real_kind(tool, &call.args);
-    let answer = rules::allowed(tool, kind, &caller.agent, &settings).map_err(Error::Refused)?;
+    let mut answer = rules::allowed(tool, kind, &caller.agent, &settings).map_err(Error::Refused)?;
+    if rules::saves_leads(tool, &call.args, &caller.agent.role) {
+        answer = Allowed::Now; // `allowed` has said that it is not set to Never
+    }
     let writes = kind != Kind::Read;
     if writes && let Some(saved) = ledger::earlier(tx, call, caller, kind).await? {
         return Ok(Start::Saved(saved));
