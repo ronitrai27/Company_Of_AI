@@ -21,7 +21,7 @@ MAYBE = 0.2
 
 WAYS = {
     "answer": "It can be answered right now without opening any app: small talk, a question about the company or its agents, how far the work on the whiteboard is, which tasks need the founder, or how many tasks were done today, last week or last month.",
-    "quick": "It needs one or a few look-ups in an app, or exactly one small action, such as writing one draft, adding one row or labelling one email. Also: comparing what the whiteboard says with what is in an app.",
+    "quick": "It needs one or a few look-ups in an app, or exactly one small action, such as writing one draft, sending one email (also with files of our Vault attached), adding one row or labelling one email. Also: comparing what the whiteboard says with what is in an app.",
     "card": "It needs several actions, or research, or finding something first and then changing or writing several other things, or keeping two apps in sync, or work on many people, emails or rows.",
     "unclear": "Nobody could start, because it does not say what should be done.",
 }
@@ -70,13 +70,13 @@ async def route(brain: Brain, at: Caller, run: Run, linked: Awaitable[Mapping[st
         # Earlier talk pulls the decision towards itself. So it is asked twice at the same time, and the chat only
         # counts for words like "send it to him"
         inside = alone | {"earlier in this chat": run.chat[-6:]}
-        found, in_chat = await asyncio.gather(brain.judge(at, alone, [*questions, NEEDS_CHAT]), brain.judge(at, inside, questions))
+        found, in_chat = await asyncio.gather(brain.judge(at, alone, [*questions, NEEDS_CHAT], run.model), brain.judge(at, inside, questions, run.model))
         alone_is = found["way"] or Choice("unclear")
         # "In detail tell me" makes no sense alone, and all the sense in the world after an answer
         if (found["needs_chat"] or 0.0) >= 0.5 or (found["vague"] or 0.0) >= 0.5 or alone_is.value == "unclear":
             found = in_chat
     else:
-        found = await brain.judge(at, alone, questions)
+        found = await brain.judge(at, alone, questions, run.model)
     here = usable(await linked if linked else run.linked)
     way, changes, size = found["way"] or Choice("unclear"), found["changes"], found["size"]
     orders, vague = found["orders"] or 0.0, found["vague"] or 0.0

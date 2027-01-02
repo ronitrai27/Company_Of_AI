@@ -46,7 +46,7 @@ def schema() -> dict[str, Any]:
 def cards_from(plan: dict[str, Any], run: Run) -> tuple[list[Card], list[str]]:
     """Checks what the model wrote. Returns the cards, and the apps that are needed and not connected."""
     # models also list what is connected. "Google Calendar" and googlecalendar are the same app
-    here = {"web", *(app for app, state in (run.linked or {}).items() if state == "connected")}
+    here = {"web", "vault", "thevault", *(app for app, state in (run.linked or {}).items() if state == "connected")}
     missing = [m for m in plan["not_connected"] if run.linked is not None and "".join(filter(str.isalnum, m["app"].lower())) not in here]
     names = list(dict.fromkeys(m["app"] for m in missing))
     left_out = "; ".join(f"{m['app']}: {m['part']}" for m in missing)

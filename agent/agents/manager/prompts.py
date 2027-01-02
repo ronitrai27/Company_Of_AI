@@ -83,6 +83,7 @@ def apps(run: Run) -> str:
         said.append(f"Connected, but you have no tools for it yet, so you can't open it: {', '.join(new)}.")
     if old := [app for app, state in run.linked.items() if state == "expired"]:
         said.append(f"The login has expired, so the founder has to reconnect it under Connections: {', '.join(old)}.")
+    said.append("The Vault is our own files, not an app: it needs no connection, and gmail_send can attach its files to an email.")
     said.append("Every other app is not connected. If the founder wants something from one, say directly that it is not connected and can be connected under Connections. Never act as if you had looked. The public web needs no connection.")
     return " ".join(said)
 
@@ -113,7 +114,8 @@ def talk(run: Run) -> list[tuple[str, str]]:
 def quick(run: Run, looks_only: bool, calls: int) -> str:
     limit = ONLY_LOOK if looks_only else ONE_ACTION
     earlier = "\n\nEARLIER IN THIS CHAT:\n" + "\n".join(run.chat[-6:]) if run.chat else ""
-    return QUICK.format(name=run.name, look_at_tasks=LOOK_AT_TASKS, style=STYLE, limit=limit, calls=calls, apps=apps(run), now=now(run), wishes=wishes(run), board=board(run)) + earlier
+    files = f"\n\nFILES IN THE VAULT (gmail_send can attach them, with vault_files): {', '.join(run.vault)}" if run.vault else ""
+    return QUICK.format(name=run.name, look_at_tasks=LOOK_AT_TASKS, style=STYLE, limit=limit, calls=calls, apps=apps(run), now=now(run), wishes=wishes(run), board=board(run)) + files + earlier
 
 
 def write_card(run: Run, found: str) -> list[tuple[str, str]]:
