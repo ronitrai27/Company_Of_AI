@@ -580,6 +580,55 @@ export const APP_TOOLS: Record<string, ToolGroup[]> = {
       },
     },
   ],
+  googlesheets: [
+    {
+      title: "Read",
+      kind: "read",
+      tools: {
+        googlesheets_search: "Find spreadsheets",
+        googlesheets_about: "Open a spreadsheet's details",
+        googlesheets_tabs: "List the tabs",
+        googlesheets_read: "Read cells",
+        googlesheets_read_many: "Read several ranges",
+        googlesheets_find_row: "Find a row",
+        googlesheets_totals: "Add up or count a column",
+      },
+    },
+    {
+      title: "Rows and cells",
+      kind: "edits",
+      tools: {
+        googlesheets_create: "Create a spreadsheet",
+        googlesheets_add_tab: "Add a tab",
+        googlesheets_add_rows: "Add rows",
+        googlesheets_upsert_rows: "Add or update rows",
+        googlesheets_update_cells: "Change cells",
+        googlesheets_update_many: "Change several ranges",
+        googlesheets_replace: "Find and replace",
+      },
+    },
+    {
+      title: "Look",
+      kind: "edits",
+      tools: {
+        googlesheets_format: "Format cells",
+        googlesheets_sort: "Sort rows",
+        googlesheets_fit_columns: "Fit the columns",
+        googlesheets_dropdown: "Add a dropdown",
+        googlesheets_rename_tab: "Rename a tab",
+        googlesheets_chart: "Make a chart",
+      },
+    },
+    {
+      title: "Delete",
+      kind: "delete",
+      tools: {
+        googlesheets_clear: "Empty cells",
+        googlesheets_delete_rows: "Delete rows or columns",
+        googlesheets_delete_tab: "Delete a tab",
+      },
+    },
+  ],
 };
 
 /** Agent and app -> the tools that are on. An app that is missing was never changed. */
@@ -601,8 +650,11 @@ const ownersOf = (slug: string): readonly string[] | undefined =>
  *  `roles`. */
 export const canUse = (role: string, slug: string) => {
   const only = ownersOf(slug);
+  const without: readonly string[] =
+    APPS.find((app) => app.slug === slug)?.without ?? [];
   return (
     Boolean(APP_TOOLS[slug]) &&
+    !without.includes(role) &&
     (only ? only.includes(role) : role !== "Researcher")
   );
 };
@@ -620,6 +672,10 @@ const FREE: Record<string, string[]> = {
     "hubspot_create_contact",
     "hubspot_save_contacts",
     "hubspot_create_company",
+    "googlesheets_create",
+    "googlesheets_add_tab",
+    "googlesheets_add_rows",
+    "googlesheets_upsert_rows",
   ],
 };
 

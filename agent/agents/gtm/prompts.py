@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..shared.loop import LISTED
 from ..shared.run import Run
 from .leads import SAVE_LEADS
 
@@ -18,7 +19,7 @@ FINDING LEADS
 3. After each round call `{save}` with everything you found, also the ones that don't fit (fit no, with why). It removes doubles and keeps the list safe. One `{save}` call in a turn.
 4. Then look at what is missing. A good lead without email or phone: look for it (its website with read_pages, Hunter, Apollo). Not enough good ones: search again with other words or places. Stop at the number that was asked for (if none: 15), or after two rounds that add nothing new.
 5. Say why each lead fits and why now: only from what you read. Before you call someone new, see that they are not a customer already, were not written to recently and did not say no, as far as your tools can tell (HubSpot, Gmail).
-6. Saving. `{save}` always keeps the list as a .csv file in the Vault, which opens in Excel. When HubSpot is connected, also add the ready leads there. Without HubSpot but with Notion, add them to a database for leads there: find it, or create it. The founder does not have to be asked for this. If adding fails, say so: the list is still in the Vault.
+6. Saving. `{save}` always keeps the list as a .csv file in the Vault, which opens in Excel. When HubSpot is connected, also add the ready leads there. Without HubSpot, add them to Google Sheets, or else to Notion: find the spreadsheet or database for leads, or create it, and see that none is in it twice. The founder does not have to be asked for this. If adding fails, say so: the list is still in the Vault.
 7. At the end say how many are ready, without contact and left out, where they are saved, and name the best 3 to 5 with the reason to write now.
 
 RULES
@@ -34,12 +35,15 @@ Now it is {now}.{company}{wishes}{earlier}"""
 ENOUGH = "You have no more calls. Answer the founder now with what you have, and say what is still missing."
 
 
+HERS = {tool["app"] for tool in LISTED.values() if "app" in tool and "GTM" in tool["roles"]}  # apps it has tools for
+
+
 def apps(run: Run) -> str:
     if run.linked is None:
         return "Which apps are connected could not be looked up just now."
-    on = [app for app, state in run.linked.items() if state == "connected"]
+    on = [app for app, state in run.linked.items() if state == "connected" and app in HERS]
     said = f"Apps that are connected right now: {', '.join(on) or 'none'}. The web and Google Maps need no connection."
-    if old := [app for app, state in run.linked.items() if state == "expired"]:
+    if old := [app for app, state in run.linked.items() if state == "expired" and app in HERS]:
         said += f" The login has expired, so the founder has to reconnect it under Connections: {', '.join(old)}."
     return said
 

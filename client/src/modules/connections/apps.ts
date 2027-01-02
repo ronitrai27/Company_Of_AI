@@ -11,6 +11,8 @@ export type App = {
   key?: "API_KEY" | "BEARER_TOKEN";
   /** Set when only specialists use it. The others never see it in their panel. */
   only?: ("Researcher" | "GTM")[];
+  /** Roles that don't get it, although others do. */
+  without?: "GTM"[];
 };
 
 export const APPS: App[] = [
@@ -18,7 +20,12 @@ export const APPS: App[] = [
   { slug: "slack", name: "Slack", about: "Team chat" },
   { slug: "notion", name: "Notion", about: "Notes and docs" },
   { slug: "googledrive", name: "Google Drive", about: "Files" },
-  { slug: "googlesheets", name: "Google Sheets", about: "Spreadsheets" },
+  {
+    slug: "googlesheets",
+    name: "Google Sheets",
+    about: "Spreadsheets",
+    only: ["GTM"],
+  },
   {
     slug: "hubspot",
     name: "HubSpot",
@@ -60,7 +67,12 @@ export const APPS: App[] = [
   },
   { slug: "fathom", name: "Fathom", about: "Meeting notes", only: ["GTM"] },
   { slug: "jira", name: "Jira", about: "Issues and projects" },
-  { slug: "googledocs", name: "Google Docs", about: "Documents" },
+  {
+    slug: "googledocs",
+    name: "Google Docs",
+    about: "Documents",
+    without: ["GTM"],
+  },
   { slug: "confluence", name: "Confluence", about: "Company knowledge" },
   { slug: "zendesk", name: "Zendesk", about: "Support tickets" },
   {
