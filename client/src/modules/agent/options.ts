@@ -3,14 +3,42 @@
 // Contract: shared/agent-settings.schema.json
 import type { AgentId } from "@/modules/office/agents";
 
-/** The first one is the default. */
+/** The first one is the default. "sarvam:" ones are served by Sarvam Token Factory. More can be added in the app. */
 export const MODELS = [
   { id: "gpt-6-luna", name: "GPT-6 Luna", note: "Fast and cheap" },
   { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", note: "Everyday work" },
   { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", note: "Writing, computer use" },
   { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", note: "Hardest tasks" },
-  { id: "gpt-5.4-mini", name: "GPT-5.4 mini", note: "Older, small" },
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6", note: "Hardest tasks" },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", note: "Everyday work" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", note: "Fast and cheap" },
+  { id: "sarvam:glm5.3", name: "GLM 5.3", note: "Hardest tasks" },
+  {
+    id: "sarvam:deepseekv4.1-flash-1214",
+    name: "DeepSeek V4.1 Flash",
+    note: "Fast, everyday work",
+  },
+  { id: "sarvam:sarvam-105b", name: "Sarvam 105B", note: "Cheapest" },
 ];
+
+/** A model added in the app: its name at a server that speaks OpenAI's chat format, and the address of that server. */
+export type AddedModel = { name: string; url: string };
+
+const NAME = /^[A-Za-z0-9._:/@-]{1,100}$/;
+const URL_OF_SERVER = /^https?:\/\/[A-Za-z0-9._:/[\]-]{1,200}$/;
+
+/** Its id says both: "custom:<name>|<url>". */
+export const addedId = (m: AddedModel) => `custom:${m.name}|${m.url}`;
+
+export const addedModel = (id: string): AddedModel | null => {
+  const [name, url, ...more] = id.replace(/^custom:/, "").split("|");
+  return id.startsWith("custom:") &&
+    !more.length &&
+    NAME.test(name) &&
+    URL_OF_SERVER.test(url ?? "")
+    ? { name, url }
+    : null;
+};
 
 /** A few of Sarvam's 200+ bulbul:v4-flash voices: the English ones we checked (2026-12-25). */
 export const VOICES = [
@@ -48,7 +76,10 @@ export const INSTRUCTIONS_MAX = 2000;
 export type AgentSettings = {
   name: string;
   voice: string;
+  /** the conversational model: it talks, answers and decides what a message needs */
   model: string;
+  /** the execution model: it does the work. Empty: the conversational model does that too */
+  workModel: string;
   instructions: string;
   /** only the Researcher has it */
   depth: Depth;
@@ -68,4 +99,8 @@ export const isVoice = (value: unknown): value is string =>
 export const isDepth = (value: unknown): value is Depth =>
   DEPTHS.some((d) => d.id === value);
 export const isModel = (value: unknown): value is string =>
-  MODELS.some((m) => m.id === value);
+  MODELS.some((m) => m.id === value) ||
+  (typeof value === "string" && addedModel(value) !== null);
+
+export const modelName = (id: string) =>
+  MODELS.find((m) => m.id === id)?.name ?? addedModel(id)?.name ?? id;
