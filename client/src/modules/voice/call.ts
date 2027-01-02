@@ -146,6 +146,11 @@ function hear({ type, text = "", message }: z.infer<typeof News>) {
   // a cough, or "haan": if the agent goes on, "speaking" comes next
   if ((type === "noise" || type === "turn") && moodNow() === "listening")
     change({ mood: "quiet" });
+  if (type === "silent")
+    toast("The call ended.", {
+      description: "No words for 60 seconds.",
+      duration: 10_000,
+    });
   if (type === "error" && message) toast.error(message);
 }
 

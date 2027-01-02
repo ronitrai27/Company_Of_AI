@@ -13,7 +13,8 @@ Saved          Work is a run like that of a written message. Everything else tha
                with what was decided and looked up on the way, as the trace of the side panel (traces.py).
 Silence        After 6 s with no work going on it speaks up, once: who it is and what it can do, or later "Anything else?".
                Only real words count. A cough, a "hmm" or a "haan" nobody asked for gets no answer and keeps no call open.
-The end        "Bye", 25 s of silence with no work going on, or 3 minutes without a word from the person.
+The end        "Bye", 25 s of silence with no work going on, or 3 minutes without a word from the person. A call in which
+               the person never said a word ends after 60 s, and the page says why.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import Any
 
 import httpx
 import psycopg
+from langchain_core.exceptions import ModelError
 from openai import OpenAIError
 
 from bill import MayNotTalk
@@ -52,6 +54,7 @@ NEWS_AFTER_S = 0.6
 BACK_AFTER_S = 12  # from the whiteboard, if the page never says so
 SPEAK_UP_S = 6  # of silence
 SILENT_S, ALONE_S = 25, 180  # then the call ends
+NO_WORDS_S = 60  # from the start of a call, when the person never said a word
 WORDS_BY_S = 5  # a sound that has brought no words by then is only noise
 REMEMBERED = 40  # messages
 HELLO = "Hey, I'm listening."
@@ -153,6 +156,7 @@ class Conversation:
         self.messages: list[Message] = []
         self.greeted = self.leaving = False
         self.has_spoken = self.spoke_up = False  # the person, in this call; the agent, in this silence
+        self.opened: float | None = None  # when the person came into the room
         self.current: Reply | None = None
         self.early: Reply | None = None
         self.looking: Look | None = None
@@ -187,7 +191,7 @@ class Conversation:
         """The person is in the room. Said something right after the name? Then that is the first question."""
         if self.greeted:
             return
-        self.greeted = True
+        self.greeted, self.opened = True, self.clock()
         if said:
             self.tell_page({"type": "turn", "text": said})
             self._answer(said, self.clock())
@@ -226,7 +230,7 @@ class Conversation:
     def _heard_words(self) -> None:
         """Only this starts the silence again."""
         self.quiet_since = self.last_word = self.clock()
-        self.spoke_up = False
+        self.has_spoken, self.spoke_up = True, False
 
     def _prepare_early(self, text: str) -> None:
         if self.early and self.early.question == text:
@@ -257,7 +261,6 @@ class Conversation:
         reply, self.early = self.early, None
         self._keep("user", text)
         self._heard_words()
-        self.has_spoken = True
         self.leaving = is_goodbye(text)
         reply.voice_ended = voice_ended
         reply.accepted, reply.asked_at = True, datetime.now(UTC)
@@ -314,10 +317,16 @@ class Conversation:
             now = self.clock()
             if self.looking or (self.current and not self.current.is_nudge):
                 self.quiet_since = now
-            if self.current or self.early or self.looking or (self.user_talking and now - self.sound_began < WORDS_BY_S):
+            sound = self.user_talking and now - self.sound_began < WORDS_BY_S  # words may still come
+            if not self.has_spoken and not sound and self.opened is not None and now - self.opened >= NO_WORDS_S:
+                self.tell_page({"type": "silent"})
+                await asyncio.sleep(0.5)  # the message leaves before the room closes
+                self.hang_up()
+                return
+            if self.current or self.early or self.looking or sound:
                 continue
             quiet, alone = now - self.quiet_since, now - self.last_word
-            if alone > ALONE_S or (quiet > SILENT_S and not self.desk.working()):
+            if alone > ALONE_S or (self.has_spoken and quiet > SILENT_S and not self.desk.working()):
                 self.hang_up()
             elif self.user_talking:  # a noise that goes on
                 continue
@@ -431,7 +440,7 @@ class Conversation:
             if not reply.is_update:
                 sentences.put_nowait(f"Sorry, I can't answer: {why}.")
             return
-        except (TimeoutError, OpenAIError, httpx.HTTPError, LookupError) as error:
+        except (TimeoutError, OpenAIError, ModelError, httpx.HTTPError, LookupError) as error:
             log.error("the talking model failed: %s: %s", type(error).__name__, str(error)[:300])
             step.end("The voice model did not answer", "failed")
         if not written and not reply.is_update:
