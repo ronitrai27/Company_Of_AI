@@ -59,6 +59,13 @@ services:
         exec node_modules/.bin/next start
     volumes:
       - web-data:/data
+    # No curl in the image: ask with node itself. Any answer below 500 means the app is up.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -212,6 +219,13 @@ services:
       POLICY_URL: http://policy:8090
       POLICY_TOKEN: ${POLICY_TOKEN:-}
       VOICE_BIND: 0.0.0.0
+    # No curl in the image: ask with python itself. /health answers even without a voice key.
+    healthcheck:
+      test: ["CMD", "/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
 
 volumes:
   policy-token:
